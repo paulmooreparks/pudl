@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.113.1 (2026-11-30)
+
+- Shared dock labels fold when the tab list overflows by even one pixel, before the existing scrolling fallback.
+
+Projects should replace the complete matching distribution. Existing launcher focus options and pointer activation behavior remain unchanged. Installed-host behavior and native IME qualifications continue to apply.
+
 ## 0.113.0 (2026-11-29)
 
 - Shared dock strips fold unselected glyph or image tab labels first, then the selected label, before enabling the existing More menu and horizontal scrolling. Iconless names, counts, state marks and controls remain visible. Widening restores labels without replacing tab nodes or moving focus.

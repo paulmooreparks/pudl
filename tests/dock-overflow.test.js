@@ -18,11 +18,6 @@ function check(name, ok, detail) {
   page.on('pageerror', e => errors.push(e.message));
   const URL = ROOT + '/tests/fixtures/dock-overflow.html';
   const settle = () => settled(page);
-  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
-    const style = document.createElement('style');
-    style.textContent = '.win-dock-entry { min-width: 200px; }';
-    document.head.append(style);
-  }));
   const group = (edge, pane) => page.locator('.win-dock-group[data-dock-edge="' + edge + '"]' + (pane ? '[data-dock-pane]' : ':not([data-dock-pane])')).first();
   const more = (edge, pane) => group(edge, pane).locator(':scope > .win-dock-more');
   const menu = () => page.locator('.context-menu:popover-open');
