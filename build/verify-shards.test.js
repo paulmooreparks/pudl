@@ -137,19 +137,22 @@ test('real retained TAP and spec reporter shapes retain every original nested id
 });
 
 function writeJson(file, value) { fs.writeFileSync(file, JSON.stringify(value)); }
-function fixture() {
+function fixture(profile = 'full') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pudl-shard-controls-'));
   const suites = fs.readdirSync(path.join(__dirname, '../tests')).filter(name => name.endsWith('.test.js')).sort();
   // Independent partition construction, rather than asking the checker/helper
   // to generate its own expected answer.
   for (const [engine, form] of [['chromium', 'source'], ['firefox', 'source'], ['webkit', 'source'], ['chromium', 'minified']]) {
-    for (const index of [1, 2]) {
-      const selected = suites.filter((name, ordinal) => ordinal % 2 === index - 1);
+    const smoke = profile === 'pr' && form === 'minified';
+    const inventory = smoke ? ['actions', 'applet-start', 'combo', 'context-menu', 'date', 'docked', 'edit-context-menu', 'fields', 'host-launcher', 'launcher', 'listbox', 'menubar', 'menus', 'popover', 'regions', 'shared-docks', 'start', 'taskbar-pins', 'toolbar-fold', 'windows'].map(n => n + '.test.js').sort() : suites;
+    for (const index of smoke ? [1] : [1, 2]) {
+      const selected = smoke ? inventory : inventory.filter((name, ordinal) => ordinal % 2 === index - 1);
       const directory = path.join(root, `output-${engine}-${form}-${index}`);
       fs.mkdirSync(path.join(directory, engine), { recursive: true });
       writeJson(path.join(directory, 'results.json'), {
         jobs: 1, suiteTimeoutSeconds: 300, minified: form === 'minified', revision,
-        shard: { index, total: 2 }, totalSuites: suites.length, suites: selected,
+        profile, skinSweep: profile === 'pr' && engine !== 'chromium' ? 'sample' : 'full', setAside: [],
+        shard: smoke ? null : { index, total: 2 }, totalSuites: inventory.length, suites: selected,
         results: selected.map(suite => ({ engine, suite, code: 0, secs: 0.1 }))
       });
       for (const suite of selected) {
@@ -180,7 +183,7 @@ test('eight shards reconcile originals and reject missing, foreign, failed or mi
       try { assert.throws(() => verifyShards(root, revision)); }
       finally { fs.writeFileSync(file, original); }
     };
-    for (const [key, value] of Object.entries({ jobs: 2, suiteTimeoutSeconds: 120, revision: 'f'.repeat(40), minified: true, shard: { index: 2, total: 2 }, totalSuites: suites.length - 1 })) {
+    for (const [key, value] of Object.entries({ profile: 'pr', skinSweep: 'sample', setAside: [{}], jobs: 2, suiteTimeoutSeconds: 120, revision: 'f'.repeat(40), minified: true, shard: { index: 2, total: 2 }, totalSuites: suites.length - 1 })) {
       mutateJson(aggregateFile, valueObject => { valueObject[key] = value; });
     }
     for (const mutate of [
@@ -227,11 +230,29 @@ test('eight shards reconcile originals and reject missing, foreign, failed or mi
       fs.writeFileSync(wrapperLog, original);
     }
     assert.equal(verifyShards(root, revision).outcomes, suites.length * 4);
-    const cli = spawnSync(process.execPath, [path.join(__dirname, '../tests/verify-shards.js'), root, revision], { encoding: 'utf8' });
+    const cli = spawnSync(process.execPath, [path.join(__dirname, '../tests/verify-shards.js'), root, revision, 'full'], { encoding: 'utf8' });
     assert.equal(cli.status, 0, cli.stderr);
     assert.match(cli.stdout, /PASS .* original suite outcomes/);
-    const wrongRevision = spawnSync(process.execPath, [path.join(__dirname, '../tests/verify-shards.js'), root, 'f'.repeat(40)], { encoding: 'utf8' });
+    const wrongRevision = spawnSync(process.execPath, [path.join(__dirname, '../tests/verify-shards.js'), root, 'f'.repeat(40), 'full'], { encoding: 'utf8' });
     assert.equal(wrongRevision.status, 1);
     assert.match(wrongRevision.stderr, /FAIL shard completeness/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('PR artifacts require all readable originals and one unsharded minified smoke job', () => {
+  const { root, suites } = fixture('pr');
+  try {
+    assert.deepEqual(verifyShards(root, revision, 'pr'), { artifacts: 7, suites: suites.length, outcomes: suites.length * 3 + 20 });
+    assert.throws(() => verifyShards(root, revision, 'full'));
+    const file = path.join(root, 'output-chromium-minified-1', 'results.json');
+    const original = fs.readFileSync(file);
+    for (const change of [v => { v.profile = 'full'; }, v => { v.shard = { index: 1, total: 2 }; }, v => { v.suites.pop(); }]) {
+      const value = JSON.parse(original); change(value); writeJson(file, value);
+      assert.throws(() => verifyShards(root, revision, 'pr'));
+      fs.writeFileSync(file, original);
+    }
+    const source = path.join(root, 'output-firefox-source-1', 'results.json');
+    const value = JSON.parse(fs.readFileSync(source)); value.skinSweep = 'full'; writeJson(source, value);
+    assert.throws(() => verifyShards(root, revision, 'pr'), /skinSweep/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

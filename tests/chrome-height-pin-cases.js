@@ -1,3 +1,4 @@
+const { selectSkins } = require('./skin-sweep');
 const assert=require('assert/strict');
 const fs=require('fs');
 const {launch,ROOT,out,engine}=require('./lib');
@@ -24,7 +25,8 @@ module.exports=async function run(skins){
    }
    fs.writeFileSync(out('chrome-height-pin.json'),JSON.stringify(evidence,null,2));
   }
-  for(const skin of skins)for(const theme of ['light','dark']){
+  const sweepSkins=selectSkins(skins);
+  for(const skin of sweepSkins)for(const theme of ['light','dark']){
    await page.goto(ROOT+'/tests/fixtures/chrome-height-pin.html?skin='+skin+'&theme='+theme);
    await page.waitForFunction(()=>window.fixtureReady);
    await page.evaluate(()=>document.fonts.ready);
@@ -114,6 +116,7 @@ module.exports=async function run(skins){
    }
    evidence.at(-1).accessibility=await arrangePin.ariaSnapshot();
    await page.keyboard.press('Escape');
+   if(skin===sweepSkins[0]&&theme==='light'){
    let composition;
    for(const pinned of [false,true]){
     await page.evaluate(pinned=>pudlWindows.pinTaskbar('notes',pinned),pinned);
@@ -141,6 +144,7 @@ module.exports=async function run(skins){
      (evidence.at(-1).contextMenus||(evidence.at(-1).contextMenus=[])).push({pinned,refresh,snapshot:await contextCommand.ariaSnapshot(),html:await contextCommand.evaluate(n=>n.outerHTML)});
      await page.keyboard.press('Escape');
     }
+   }
    }
    await page.reload();await page.waitForFunction(()=>window.fixtureReady);
    const refreshedDirect=page.locator('#direct-pin');

@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { suiteResult } = require('./suite-result');
-const { selectSuites } = require('./suite-plan');
+const { artifactPlan, profileName } = require('./ci-profile');
 const setAside = require('./set-aside');
 
 // These identities are the original nested cases, not a count of wrapper exits.
@@ -63,24 +63,22 @@ function read(file) {
 }
 const json = file => JSON.parse(read(file));
 
-function verifyShards(root, revision) {
+function verifyShards(root, revision, profile = 'full') {
+  profileName(profile);
   assert.match(revision, /^[a-f0-9]{40}$/, 'Expected full commit revision');
   const suites = fs.readdirSync(__dirname).filter(name => name.endsWith('.test.js')).sort();
   assert.ok(suites.length > 0, 'Nonempty expected suite set');
   const aside = setAside.load(suites);
-  const targets = [['chromium', false], ['firefox', false], ['webkit', false], ['chromium', true]];
-  const artifacts = targets.flatMap(([engine, minified]) => [1, 2].map(index => ({
-    engine, minified, index, name: `output-${engine}-${minified ? 'minified' : 'source'}-${index}`
-  })));
-  assert.deepEqual(entries(root), artifacts.map(item => item.name).sort(), 'Exact eight artifact directories');
+  const artifacts = artifactPlan(suites, profile);
+  assert.deepEqual(entries(root), artifacts.map(item => item.name).sort(), 'Exact profile artifact directories');
   let outcomes = 0;
-  for (const { engine, minified, index, name } of artifacts) {
+  for (const { engine, minified, name, skinSweep, ...plan } of artifacts) {
     const directory = path.join(root, name);
     assert.deepEqual(entries(directory), [engine, 'results.json'].sort(), name + ' artifact contents');
-    const plan = selectSuites(suites, [], `${index}/2`);
     const ran = plan.suites.filter(suite => !setAside.isSetAside(aside, suite, engine));
     const aggregate = json(path.join(directory, 'results.json'));
-    for (const [key, value] of Object.entries({ jobs: 1, suiteTimeoutSeconds: 300, revision, minified, shard: { index, total: 2 }, totalSuites: suites.length, suites: plan.suites })) {
+    const parked = plan.suites.filter(suite => setAside.isSetAside(aside, suite, engine)).map(suite => aside.find(entry => entry.suite === suite && entry.engine === engine));
+    for (const [key, value] of Object.entries({ profile, skinSweep, setAside: parked, jobs: 1, suiteTimeoutSeconds: 300, revision, minified, shard: plan.shard, totalSuites: plan.totalSuites, suites: plan.suites })) {
       assert.deepEqual(aggregate[key], value, name + ' ' + key);
     }
     assert.ok(Array.isArray(aggregate.results), name + ' aggregate rows');
@@ -109,8 +107,8 @@ function verifyShards(root, revision) {
 
 if (require.main === module) {
   try {
-    assert.equal(process.argv.length, 4, 'Usage: node tests/verify-shards.js ARTIFACT_ROOT EXPECTED_REVISION');
-    const result = verifyShards(process.argv[2], process.argv[3]);
+    assert.equal(process.argv.length, 5, 'Usage: node tests/verify-shards.js ARTIFACT_ROOT EXPECTED_REVISION pr|full');
+    const result = verifyShards(process.argv[2], process.argv[3], process.argv[4]);
     console.log(`PASS ${result.outcomes} original suite outcomes across ${result.artifacts} shards (${result.suites} suites per browser/form)`);
   } catch (error) {
     console.error('FAIL shard completeness: ' + error.message);

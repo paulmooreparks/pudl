@@ -4,10 +4,20 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '0 19 * * *'
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Full is required before release
+        type: choice
+        options: [full, pr]
+        default: full
 
 # A push to main reuses the passing result of a pull request that tested the
 # same files. The gate records each tree it passes as an artifact named
-# tested-tree-<tree hash>, and the reuse job looks that name up.
+# tested-tree-<tree hash>, and the reuse job looks that name up. Scheduled
+# and manual full runs always execute and emit tested-tree-full-<tree hash>.
 jobs:
   reuse:
     name: Look for a passing result for the same files
@@ -17,8 +27,25 @@ jobs:
       contents: read
     outputs:
       run: ${{ steps.find.outputs.run }}
+      profile: ${{ steps.profile.outputs.profile }}
+      matrix: ${{ steps.profile.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: profile
+        env:
+          EVENT: ${{ github.event_name }}
+          REQUESTED: ${{ inputs.profile }}
+        run: |
+          profile=pr
+          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then
+            profile="${REQUESTED:-full}"
+          fi
+          node tests/set-aside.js --check
+          echo "profile=$profile" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(node tests/ci-profile.js matrix "$profile")" >> "$GITHUB_OUTPUT"
       - id: find
         if: github.event_name == 'push'
         env:
@@ -34,7 +61,7 @@ jobs:
               exit 0
             fi
           done
-          echo "No passing result exists for tree $tree. The full gate runs." >> "$GITHUB_STEP_SUMMARY"
+          echo "No passing result exists for tree $tree. The PR profile runs." >> "$GITHUB_STEP_SUMMARY"
   fonts:
     name: Generated font subsets
     needs: reuse
@@ -65,7 +92,7 @@ jobs:
       - run: npm run test:static
       - run: node build/minify.js --check
   browsers:
-    name: ${{ matrix.target.browser }} ${{ matrix.target.form }} ${{ matrix.shard }}/2
+    name: ${{ matrix.browser }} ${{ matrix.form }} ${{ matrix.index }}
     needs: reuse
     if: needs.reuse.outputs.run == ''
     runs-on: ubuntu-latest
@@ -77,13 +104,7 @@ jobs:
         shell: bash
     strategy:
       fail-fast: false
-      matrix:
-        target:
-          - { browser: chromium, form: source }
-          - { browser: firefox, form: source }
-          - { browser: webkit, form: source }
-          - { browser: chromium, form: minified }
-        shard: [1, 2]
+      matrix: ${{ fromJSON(needs.reuse.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -101,23 +122,25 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git -C "$GITHUB_WORKSPACE" rev-parse HEAD
       - run: |
-          if [ '${{ matrix.target.form }}' = minified ]; then
+          if [ '${{ matrix.form }}' = minified ]; then
             export PUDL_MIN=1
           else
             unset PUDL_MIN
           fi
-          node tests/run.js ${{ matrix.target.browser }}
+          node tests/run.js ${{ matrix.browser }}
         env:
           PUDL_JOBS: '1'
-          PUDL_SHARD: ${{ matrix.shard }}/2
+          PUDL_CI_PROFILE: ${{ needs.reuse.outputs.profile }}
+          PUDL_SKIN_SWEEP: ${{ matrix.skinSweep }}
+          PUDL_SHARD: ${{ matrix.shard }}
           PUDL_SUITE_TIMEOUT: '300'
           PUDL_RUN_REVISION: ${{ github.sha }}
-          PUDL_RUN_OUTPUT: tests/output/ci-${{ matrix.target.browser }}-${{ matrix.target.form }}-${{ matrix.shard }}
+          PUDL_RUN_OUTPUT: tests/output/ci-${{ matrix.browser }}-${{ matrix.form }}-${{ matrix.index }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: output-${{ matrix.target.browser }}-${{ matrix.target.form }}-${{ matrix.shard }}
-          path: tests/output/ci-${{ matrix.target.browser }}-${{ matrix.target.form }}-${{ matrix.shard }}/
+          name: output-${{ matrix.browser }}-${{ matrix.form }}-${{ matrix.index }}
+          path: tests/output/ci-${{ matrix.browser }}-${{ matrix.form }}-${{ matrix.index }}/
           if-no-files-found: error
   complete:
     name: Complete test gate
@@ -134,7 +157,8 @@ jobs:
           FONTS: ${{ needs.fonts.result }}
           GENERATED: ${{ needs.generated.result }}
           BROWSERS: ${{ needs.browsers.result }}
-        run: test "$FONTS" = success && test "$GENERATED" = success && test "$BROWSERS" = success
+          REUSE: ${{ needs.reuse.result }}
+        run: test "$REUSE" = success && test "$FONTS" = success && test "$GENERATED" = success && test "$BROWSERS" = success
       - uses: actions/checkout@v4
         if: needs.reuse.outputs.run == ''
       - uses: actions/setup-node@v4
@@ -147,16 +171,17 @@ jobs:
           pattern: output-*
           path: tests/output/shards
       - if: needs.reuse.outputs.run == ''
-        run: node tests/verify-shards.js tests/output/shards '${{ github.sha }}'
+        run: node tests/verify-shards.js tests/output/shards '${{ github.sha }}' '${{ needs.reuse.outputs.profile }}'
       - name: Record the tree that passed
         id: tree
         if: needs.reuse.outputs.run == ''
         run: |
-          tree=$(git rev-parse 'HEAD^{tree}')
-          echo "tree=$tree" >> "$GITHUB_OUTPUT"
-          echo "$tree" > tested-tree.txt
+          profile='${{ needs.reuse.outputs.profile }}'
+          node tests/ci-profile.js marker "$profile" > tested-tree.json
+          name=$(node -e 'const m=require("./tested-tree.json"); console.log(require("./tests/ci-profile").treeMarker(m.profile,m.tree))')
+          echo "name=$name" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: needs.reuse.outputs.run == ''
         with:
-          name: tested-tree-${{ steps.tree.outputs.tree }}
-          path: tested-tree.txt
+          name: ${{ steps.tree.outputs.name }}
+          path: tested-tree.json

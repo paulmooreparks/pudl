@@ -8,6 +8,8 @@ const pw = require('playwright');
 const { compile } = require('./skin-css');
 const root = path.resolve(__dirname, '..');
 const skins = ['matte', 'ink', 'alloy', 'alloy-bold', 'glass'];
+const { selectSkins } = require('../tests/skin-sweep');
+const sweepSkins = selectSkins(skins);
 const engines = process.env.PUDL_BROWSER ? [process.env.PUDL_BROWSER] : ['chromium', 'firefox', 'webkit'];
 const min = process.env.PUDL_MIN === '1';
 const asset = name => fs.readFileSync(path.join(root, 'dist', min ? 'min' : '', name), 'utf8');
@@ -116,13 +118,13 @@ for (const engine of engines) {
         assert.equal(signatures.size, 4, 'the four material families have distinct rendered controls');
       }
       const host = await page.addStyleTag({ content: '[data-theme="light"] { --accent: #123456; } [data-theme="dark"] { --accent: #abcdef; }' });
-      for (const theme of ['light', 'dark']) for (const skin of skins) {
+      for (const theme of ['light', 'dark']) for (const skin of sweepSkins) {
         await page.selectOption('#theme', theme);
         await page.evaluate(skin => pudlSkins.select(skin), skin); await settle(page);
         assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).evaluate(n => getComputedStyle(n).backgroundColor), theme === 'light' ? 'rgb(18, 52, 86)' : 'rgb(171, 205, 239)', skin + ' primary paint consumes the later host palette');
       }
       await host.evaluate(n => n.remove());
-      for (const skin of skins) for (const theme of ['light', 'dark']) {
+      for (const skin of sweepSkins) for (const theme of ['light', 'dark']) {
         await page.setViewportSize({ width: 360, height: 900 });
         await page.selectOption('#theme', theme); await page.selectOption('#skin', skin);
         await page.evaluate(skin => pudlSkins.select(skin), skin); await settle(page);
@@ -153,7 +155,7 @@ for (const engine of engines) {
         await page.evaluate(theme => { document.documentElement.dataset.theme = theme; document.documentElement.dataset.skin = 'standard'; }, theme);
         await settle(page);
         const standard = await appearance(page, 'button, input, .win, .win-head, .win-title, .win-body');
-        for (const skin of skins) {
+        for (const skin of sweepSkins) {
           await page.evaluate(skin => { document.documentElement.dataset.skin = skin; }, skin); await settle(page);
           assert.deepEqual(await appearance(page, 'button, input, .win, .win-head, .win-title, .win-body'), standard, skin + ' ' + JSON.stringify(media));
         }

@@ -59,7 +59,7 @@ for (const engine of (process.env.PUDL_BROWSER ? [process.env.PUDL_BROWSER] : ['
     for (const id of ids) for (const form of ['light', 'dark']) {
       await p.selectOption('#palette', id); await p.selectOption('#theme', form);
       const syntaxKeys = Object.keys(palette(id, form)).filter(key => key.startsWith('syntax-'));
-      for (const skin of ['standard', 'bevel', 'gel', 'glaze', 'matte', 'ink', 'alloy', 'alloy-bold', 'glass']) {
+      for (const skin of require('../tests/skin-sweep').selectSkins(['standard', 'bevel', 'gel', 'glaze', 'matte', 'ink', 'alloy', 'alloy-bold', 'glass'])) {
         await p.selectOption('#skin', skin); await settle();
         const colours = await p.evaluate(syntaxKeys => {
           const probe = document.createElement('span'); document.body.appendChild(probe);

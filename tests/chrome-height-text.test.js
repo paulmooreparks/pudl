@@ -1,3 +1,4 @@
+const { selectSkins } = require('./skin-sweep');
 const assert=require('assert/strict');
 const fs=require('fs');
 const {launch,ROOT,out}=require('./lib');
@@ -6,7 +7,7 @@ const {launch,ROOT,out}=require('./lib');
  try{
   const page=await browser.newPage({viewport:{width:1440,height:950}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  for(const skin of ['standard','bevel','gel','glaze','matte','ink','alloy','alloy-bold','glass'])for(const theme of ['light','dark']){
+  for(const skin of selectSkins(['standard','bevel','gel','glaze','matte','ink','alloy','alloy-bold','glass']))for(const theme of ['light','dark']){
    await page.goto(ROOT+'/tests/fixtures/chrome-height-pin.html?skin='+skin+'&theme='+theme+'&font=20');await page.waitForFunction(()=>window.fixtureReady);
    await page.evaluate(()=>{const s=document.documentElement.style;s.setProperty('--text-xs','24px');s.setProperty('--text-sm','26px');s.setProperty('--text-md','28px');});
    await page.evaluate(()=>document.fonts.ready);

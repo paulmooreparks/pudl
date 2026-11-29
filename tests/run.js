@@ -23,6 +23,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { suiteResult } = require('./suite-result');
 const { selectSuites } = require('./suite-plan');
+const { profileName, targetSelection } = require('./ci-profile');
 const setAside = require('./set-aside');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -33,6 +34,7 @@ let PORT = Number(process.env.PUDL_PORT || 0);
    from its minified copy in dist/min/ (build/minify.js), so every suite
    runs against what a project loading the minified files gets. */
 const MIN = process.env.PUDL_MIN === '1';
+const PROFILE = profileName(process.env.PUDL_CI_PROFILE);
 const ENGINES = ['chromium', 'firefox', 'webkit'];
 const JOBS = Math.max(1, Number(process.env.PUDL_JOBS) || Math.min(8, Math.floor(os.cpus().length / 2) || 1));
 const SUITE_TIMEOUT = 1000 * (Number(process.env.PUDL_SUITE_TIMEOUT) || 120);
@@ -103,19 +105,31 @@ function runSuite(file, engine) {
 }
 
 (async () => {
-  const available = fs.readdirSync(__dirname)
-    .filter(f => f.endsWith('.test.js'))
-    .filter(f => !filters.length || filters.some(x => f.includes(x)))
-    .sort();
-  const plan = selectSuites(available, [], process.env.PUDL_SHARD);
+  const available = fs.readdirSync(__dirname).filter(f => f.endsWith('.test.js')).sort();
+  const selected = targetSelection(available, PROFILE, engines[0], MIN);
+  if (process.env.PUDL_CI_PROFILE && (engines.length !== 1 || filters.length)) {
+    throw new Error('A CI profile requires one engine and no suite filters');
+  }
+  const skinSweep = process.env.PUDL_SKIN_SWEEP || 'full';
+  if (process.env.PUDL_CI_PROFILE && skinSweep !== selected.skinSweep) {
+    throw new Error('Skin sweep does not match the CI profile and engine');
+  }
+  const plan = selectSuites(selected.suites, filters, process.env.PUDL_SHARD);
   const suites = plan.suites;
   const server = await serve();
   const runStarted = Date.now();
   const queue = [];
   /* A full run leaves out the suites in tests/set-aside.json. */
   const aside = filters.length ? [] : setAside.load(available);
+  const parked = [];
   engines.forEach(engine => suites.forEach(suite => {
-    if (setAside.isSetAside(aside, suite, engine)) console.log('SET ASIDE ' + engine + ' ' + suite);
+    if (setAside.isSetAside(aside, suite, engine)) {
+      const entry = aside.find(item => item.suite === suite && item.engine === engine);
+      parked.push(entry);
+      const notice = `SET ASIDE ${engine} ${suite}, owner ${entry.owner}, issue ${entry.issue}, until ${entry.until}`;
+      console.log(notice);
+      if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, notice + '\n');
+    }
     else queue.push({ engine, suite });
   }));
   const results = [];
@@ -139,7 +153,7 @@ function runSuite(file, engine) {
   server.close();
 
   const bad = results.filter(r => r.code !== 0);
-  if (RUN_OUTPUT) fs.writeFileSync(path.join(RUN_OUTPUT, 'results.json'), JSON.stringify({ jobs: JOBS, suiteTimeoutSeconds: SUITE_TIMEOUT / 1000, minified: process.env.PUDL_MIN === '1', revision: process.env.PUDL_RUN_REVISION || null, shard: plan.shard, totalSuites: plan.totalSuites, suites, results }, null, 2) + '\n');
+  if (RUN_OUTPUT) fs.writeFileSync(path.join(RUN_OUTPUT, 'results.json'), JSON.stringify({ profile: PROFILE, skinSweep, setAside: parked, jobs: JOBS, suiteTimeoutSeconds: SUITE_TIMEOUT / 1000, minified: MIN, revision: process.env.PUDL_RUN_REVISION || null, shard: plan.shard, totalSuites: plan.totalSuites, suites, results }, null, 2) + '\n');
   const slow = results.slice().sort((a, b) => b.secs - a.secs).slice(0, 5)
     .map(r => r.engine + ' ' + r.suite.replace('.test.js', '') + ' ' + r.secs.toFixed(1) + 's').join(', ');
   console.log('\nSlowest: ' + slow);

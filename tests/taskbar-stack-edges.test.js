@@ -1,3 +1,4 @@
+const { selectSkins } = require('./skin-sweep');
 const assert = require('assert/strict');
 const fs = require('fs');
 const { launch, ROOT, out } = require('./lib');
@@ -43,7 +44,7 @@ const skins = ['standard', ...require('./skins/skin-list')(__dirname + '/..')];
         decorative: edges.getAttribute('aria-hidden') === 'true' && !edges.hasAttribute('tabindex'),
         fits: rect.bottom + 4 <= dock.bottom + .5 && (getComputedStyle(button).direction === 'rtl' ? rect.left - 4 >= dock.left - .5 : rect.right + 4 <= dock.right + .5) };
     });
-    for (const theme of ['light', 'dark']) for (const skin of skins) for (const dir of ['ltr', 'rtl']) {
+    for (const theme of ['light', 'dark']) for (const skin of selectSkins(skins)) for (const dir of ['ltr', 'rtl']) {
       await page.evaluate(({theme, skin, dir}) => { const root = document.documentElement; root.dataset.theme = theme; root.dataset.skin = skin; root.dir = dir; }, {theme, skin, dir});
       await page.evaluate(() => pudlWindows.raise('spare'));
       await settle();

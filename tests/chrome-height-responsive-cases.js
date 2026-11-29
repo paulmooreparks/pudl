@@ -1,3 +1,4 @@
+const { selectSkins } = require('./skin-sweep');
 const assert=require('assert/strict');
 const fs=require('fs');
 const {launch,ROOT,out,engine}=require('./lib');
@@ -20,7 +21,7 @@ module.exports=async function run(dir,touch){
    assert.ok(row.safePadding>=6,'safe-area padding retains ordinary minimum');
    return row;
   }
-  for(const skin of skins)for(const theme of ['light','dark'])for(const font of touch?[16,20]:[16,20,32])for(const mode of touch?['menus','ribbon']:['ribbon']){
+  for(const skin of selectSkins(skins))for(const theme of ['light','dark'])for(const font of touch?[16,20]:[16,20,32])for(const mode of touch?['menus','ribbon']:['ribbon']){
    await page.setViewportSize({width:1440,height:950});
    await page.goto(ROOT+'/tests/fixtures/chrome-height-pin.html?mode='+mode+'&skin='+skin+'&theme='+theme+'&font='+font+'&dir='+dir);
    await page.waitForFunction(()=>window.fixtureReady);await page.evaluate(()=>document.fonts.ready);

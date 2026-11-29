@@ -11,7 +11,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { admit, runRound } = require('./stress-policy');
 
 const [minutesText, ...runArgs] = process.argv.slice(2);
 const minutes = Number(minutesText);
@@ -25,17 +25,34 @@ if (runArgs.some(a => !/^[\w.-]+$/.test(a))) {
 }
 
 const base = path.join(__dirname, 'output', 'stress');
+const admission = admit({ cause: process.env.CAUSE, issue: process.env.ISSUE, minutes, jobs: process.env.PUDL_JOBS || '1' });
 const deadline = Date.now() + minutes * 60000;
 const failed = [];
 let rounds = 0;
+let interrupted = false;
+(async () => {
 while (Date.now() < deadline) {
+  if (Date.now() >= admission.cutoff) { interrupted = true; break; }
   rounds += 1;
   const output = path.join(base, 'round-' + rounds);
-  fs.rmSync(output, { recursive: true, force: true });
-  const run = spawnSync(process.execPath, [path.join(__dirname, 'run.js'), ...runArgs], {
-    env: Object.assign({}, process.env, { PUDL_RUN_OUTPUT: output }),
-    encoding: 'utf8'
-  });
+  if (fs.existsSync(output)) throw new Error('Stress output already exists: ' + output);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.startsWith('PUDL_') && key !== 'PUDL_STRESS_IMAGE'));
+  const run = await runRound(['node', 'tests/run.js', ...runArgs], {
+    image: process.env.PUDL_STRESS_IMAGE,
+    mount: path.resolve(__dirname, '..'),
+    user: process.getuid ? `${process.getuid()}:${process.getgid()}` : '1001:1001',
+    env: { ...env, PUDL_RUN_OUTPUT: '/work/tests/output/stress/round-' + rounds }
+  }, admission.cutoff);
+  fs.mkdirSync(output, { recursive: true });
+  fs.writeFileSync(path.join(output, 'round-stdout.log'), run.stdout);
+  fs.writeFileSync(path.join(output, 'round-stderr.log'), run.stderr);
+  fs.writeFileSync(path.join(output, 'container.json'), JSON.stringify({ id: run.container, state: run.state }));
+  if (run.interrupted) {
+    interrupted = true;
+    fs.writeFileSync(path.join(output, 'interrupted.json'), JSON.stringify({ cutoff: admission.cutoff, status: run.status, container: run.container }));
+    console.error('Working-hours cutoff interrupted round ' + rounds + '; evidence retained. Investigation incomplete.');
+    break;
+  }
   /* A round that ran no suite is a setup error and proves nothing. */
   if (!fs.existsSync(path.join(output, 'results.json'))) {
     console.error((run.stdout || '') + (run.stderr || '') + '\nThe round ran no suite. Check the engine and the filters.');
@@ -52,7 +69,7 @@ while (Date.now() < deadline) {
   }
 }
 
-const summary = failed.length
+const summary = interrupted ? 'Investigation incomplete at the working-hours cutoff; interrupted evidence is retained.' : failed.length
   ? failed.length + ' of ' + rounds + ' rounds failed (rounds ' + failed.join(', ') + '); their output is kept.'
   : 'All ' + rounds + ' rounds passed in ' + minutes + ' minutes.';
 const line = '`' + runArgs.join(' ') + (process.env.PUDL_MIN === '1' ? '` minified, ' : '`, ') +
@@ -60,5 +77,6 @@ const line = '`' + runArgs.join(' ') + (process.env.PUDL_MIN === '1' ? '` minifi
 console.log('\n' + line);
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + '\n\n');
 fs.mkdirSync(base, { recursive: true });
-fs.writeFileSync(path.join(base, 'summary.json'), JSON.stringify({ args: runArgs, minutes, rounds, failed }, null, 2) + '\n');
-process.exit(failed.length ? 1 : 0);
+fs.writeFileSync(path.join(base, 'summary.json'), JSON.stringify({ args: runArgs, minutes, rounds, failed, interrupted, admission, unreproducedHour: !interrupted && !failed.length && minutes === 60 }, null, 2) + '\n');
+process.exit(interrupted ? 2 : failed.length ? 1 : 0);
+})().catch(error => { console.error(error); process.exitCode = 2; });
