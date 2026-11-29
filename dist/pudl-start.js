@@ -26,14 +26,25 @@
     if (!all('[data-start-category-key=""]').some(function (c) { return nav.contains(c); })) return false;
     var category = '', rows = [], categories = [], count = 0, opener = null;
     var previous = null, destroyed = false, listeners = [], explicitOpener = false;
-    var openingMode = 'search', originalTabindex = root.getAttribute('tabindex');
+    var openingMode = 'search', originalTabindex = root.getAttribute('tabindex'), suppliedTabindex = false;
+    var originalLabel = root.getAttribute('aria-label');
+    var suppliedLabel = !(originalLabel || '').trim() && !(root.getAttribute('aria-labelledby') || '').trim();
+    if (suppliedLabel) root.setAttribute('aria-label', 'Applications');
     function focusCatalog(mode) {
       if (mode === 'none') return;
-      if (mode === 'browse') { if (!root.hasAttribute('tabindex')) root.setAttribute('tabindex', '-1'); root.focus({ preventScroll: true }); }
+      if (mode === 'browse') {
+        draw('refresh');
+        var first = available()[0];
+        if (first) first.focus({ preventScroll: true });
+        else {
+          if (!root.hasAttribute('tabindex')) { root.setAttribute('tabindex', '-1'); suppliedTabindex = true; }
+          root.focus({ preventScroll: true });
+        }
+      }
       else input.focus({ preventScroll: true });
     }
     function hidden(el) { return !!el.closest('[hidden]'); }
-    function enabled(el) { return el && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && !hidden(el); }
+    function enabled(el) { return el && !el.matches(':disabled') && el.getAttribute('aria-disabled') !== 'true' && !hidden(el); }
     function action(row) { return row.querySelector('a[href],button'); }
     function state() { return { query: input.value, category: category, count: count }; }
     function read() {
@@ -84,7 +95,7 @@
     function on(el, type, fn) { el.addEventListener(type, fn); listeners.push(function () { el.removeEventListener(type, fn); }); }
     function available() {
       return rows.filter(function (r) { return !r.hasAttribute('data-start-filtered') && !hidden(r); })
-        .map(action).filter(enabled);
+        .map(action).filter(function (el) { return enabled(el) && el.isConnected && !el.closest('[inert]') && el.getClientRects().length && getComputedStyle(el).visibility === 'visible'; });
     }
     function popup() { return root.hasAttribute('popover') && root.matches(':popover-open'); }
     function close() {
@@ -109,9 +120,17 @@
       }
     });
     on(root, 'keydown', function (e) {
-      if (e.target.closest('[data-start]') !== root || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+      if (e.defaultPrevented || e.target.closest('[data-start]') !== root || e.altKey || e.ctrlKey || e.metaKey || e.getModifierState('AltGraph') || e.isComposing) return;
       if (e.key === 'Escape' && popup() && e.target.closest('[popover]:popover-open') === root) { e.preventDefault(); e.stopPropagation(); close(); return; }
       var items = available();
+      var actionTarget = e.target.closest('a[href],button');
+      var nested = e.target.closest('[popover]:popover-open,dialog[open]');
+      if ((!nested || nested === root) && !e.target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])') &&
+          (e.target === root || items.indexOf(actionTarget) >= 0) && e.key !== ' ' && Array.from(e.key).length === 1) {
+        e.preventDefault(); input.value += e.key; input.focus({ preventScroll: true });
+        input.setSelectionRange(input.value.length, input.value.length);
+        input.dispatchEvent(new Event('input', { bubbles: true })); return;
+      }
       if (e.target === input && e.key === 'ArrowDown' && items.length) { e.preventDefault(); items[0].focus(); return; }
       var inNav = nav.contains(e.target), choices = inNav ? categories.filter(enabled) : items;
       var at = choices.indexOf(e.target), next;
@@ -129,9 +148,9 @@
     });
     on(document, 'pointerdown', function (e) {
       var trigger = e.target.closest && e.target.closest('[popovertarget]');
-      if (trigger && trigger.getAttribute('popovertarget') === root.id) openingMode = e.pointerType === 'touch' || e.pointerType === 'pen' ? 'browse' : 'search';
+      if (trigger && trigger.getAttribute('popovertarget') === root.id) openingMode = root.hasAttribute('data-launcher') || e.pointerType === 'touch' || e.pointerType === 'pen' ? 'browse' : 'search';
     }, true);
-    on(document, 'keydown', function (e) { var trigger = e.target.closest && e.target.closest('[popovertarget]'); if (trigger && trigger.getAttribute('popovertarget') === root.id) openingMode = 'search'; }, true);
+    on(document, 'keydown', function (e) { var trigger = e.target.closest && e.target.closest('[popovertarget]'); if (trigger && trigger.getAttribute('popovertarget') === root.id) openingMode = root.hasAttribute('data-launcher') ? 'browse' : 'search'; }, true);
     var openingFocus = null;
     on(root, 'beforetoggle', function (e) {
       if (e.target === root && e.newState === 'open') {
@@ -155,7 +174,7 @@
       if (!button || button.getAttribute('popovertarget') !== root.id || !enabled(button) || e.key !== 'ArrowDown' || e.ctrlKey || e.metaKey || e.altKey) return;
       e.preventDefault(); opener = button;
       if (!popup()) root.showPopover();
-      input.focus({ preventScroll: true });
+      focusCatalog(root.hasAttribute('data-launcher') ? 'browse' : 'search');
     });
     /* Pointer activation need not focus a button in every engine. Remember
        the native invoker before its click default opens the popover. */
@@ -191,7 +210,10 @@
         focusCatalog(openingMode); return true;
       }, close: close,
       destroy: function () {
-        destroyed = true; if (originalTabindex === null) root.removeAttribute('tabindex'); else root.setAttribute('tabindex', originalTabindex); observer.disconnect(); listeners.forEach(function (off) { off(); });
+        destroyed = true;
+        if (suppliedTabindex && root.getAttribute('tabindex') === '-1') { if (originalTabindex === null) root.removeAttribute('tabindex'); else root.setAttribute('tabindex', originalTabindex); }
+        if (suppliedLabel && root.getAttribute('aria-label') === 'Applications') { if (originalLabel === null) root.removeAttribute('aria-label'); else root.setAttribute('aria-label', originalLabel); }
+        observer.disconnect(); listeners.forEach(function (off) { off(); });
         rows.forEach(function (r) { r.removeAttribute('data-start-filtered'); }); controls.delete(root);
       }
     });

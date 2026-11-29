@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.113.0 (2026-11-29)
+
+- Shared dock strips fold unselected glyph or image tab labels first, then the selected label, before enabling the existing More menu and horizontal scrolling. Iconless names, counts, state marks and controls remain visible. Widening restores labels without replacing tab nodes or moving focus.
+- Launcher opening focuses the first enabled visible application action by default. Typing a printable character there moves focus to the query and filters the list. Existing query and category state are retained; explicit search focus and no-focus options remain available. Standalone Start retains its search default. Native composition remains supported in the query field.
+
+Projects should replace the complete matching distribution. Existing launcher integrations should account for the new default application-list focus; hosts that require query focus can request `focus: 'search'`. Firefox issues [43](https://github.com/paulmooreparks/pudl/issues/43) and [44](https://github.com/paulmooreparks/pudl/issues/44), and request-reset issue [50](https://github.com/paulmooreparks/pudl/issues/50), are closed. The historical Firefox adoption restriction does not apply to this release. Installed-host behavior and native IME behavior outside the query field require downstream verification.
+
 ## 0.112.2 (2026-11-29)
 
 - Release attestation can read its draft release with job-scoped repository contents write permission. The source commit, tag, asset hashes and signer workflow remain pinned throughout publication.

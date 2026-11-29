@@ -12,7 +12,9 @@ const assert = require('assert/strict');
       pudlWindows.dockMode('right', 'open');
     }, rtl);
     // Reserve a classic scrollbar's space even on overlay-scrollbar engines.
-    await page.addStyleTag({ content: '.win-dock-tablist { padding-bottom: 15px; box-sizing: border-box; }' });
+    await page.addStyleTag({ content: '.win-dock-tablist { padding-bottom: 15px; box-sizing: border-box; } .win-dock-entry { min-width: 120px; }' });
+    await page.waitForFunction(() => { const list=document.querySelector('[data-dock-edge="right"] .win-dock-tablist');return list.scrollWidth > list.clientWidth + 1; });
+    assert.ok(await page.locator('[data-dock-edge="right"] .win-dock-tablist').evaluate(list => list.scrollWidth > list.clientWidth + 1), 'public tab minimum width establishes real overflow');
     await page.locator('[data-dock-key="a"]').click();
     await page.waitForFunction(() => !document.querySelector('[data-dock-menu="a"]').hidden);
     const active = await page.locator('[data-dock-menu="a"]').boundingBox();

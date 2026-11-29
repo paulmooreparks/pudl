@@ -273,6 +273,8 @@
 .win-dock-menu:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .win-dock-entry > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .win-dock-tablist .win-item-title { max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
+.win-dock-group:not([data-dock-rail]) [data-dock-label-folded] .win-item-title { display: none; }
+.win-dock-group:not([data-dock-rail]) .win-item-state:not(:has(> :not([hidden]))) { display: none; }
 .win-dock-toggle { flex: none; align-self: flex-start; margin: 4px; }
 /* The More button stands at the strip's end, before the collapse button,
    while any tab is outside the strip (0.97.7). */
