@@ -783,7 +783,7 @@
     group.removeAttribute('data-dock-overflow');
     more.hidden = true;
     if (group.hasAttribute('data-dock-rail')) return;
-    function overfull() { return list.scrollWidth > list.clientWidth + 1; }
+    function overfull() { return list.scrollWidth > list.clientWidth; }
     function fold(selected) {
       tabs.forEach(function (tab) {
         if ((tab.getAttribute('aria-selected') === 'true') !== selected || !Array.from(tab.querySelectorAll('.win-item-glyph:not([hidden]),.win-item-icon:not([hidden])')).some(function (icon) { return icon.getClientRects().length && getComputedStyle(icon).visibility === 'visible'; })) return;

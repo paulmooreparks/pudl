@@ -26,6 +26,23 @@ async function run(mode){const browser=await launch(mode==='visible-scrollbar'?{
     await group.screenshot({path:out('dock-fold-'+edge+'-'+width+'.png')});
    }
   }
+  for(const edge of ['left','right']){
+   const group=page.locator('.win-dock-group[data-dock-edge="'+edge+'"]');
+   await group.evaluate(g=>g.style.width='500px');await settle();
+   const boundary=await group.evaluate(g=>{const list=g.querySelector('.win-dock-tablist');for(let width=500;width>=100;width--){g.style.width=width+'px';if(list.scrollWidth-list.clientWidth===1)return width;}throw new Error('No exact one-pixel boundary');});
+   for(const delta of [0,1,2]){
+    await group.evaluate(g=>g.style.width='500px');await settle();
+    const before=await group.evaluate((g,width)=>{g.style.width=width+'px';const list=g.querySelector('.win-dock-tablist');return {client:list.clientWidth,scroll:list.scrollWidth,full:[...g.querySelectorAll('[role=tab]')].every(t=>!t.hasAttribute('data-dock-label-folded'))};},boundary+1-delta);
+    const record={edge,case:'boundary',delta,before};records.push(record);
+    assert.equal(before.full,true);assert.equal(before.scroll-before.client,delta,'observable pre-fit overflow');
+    await settle();record.after=await metrics(group);
+    await group.screenshot({path:out('dock-boundary-'+edge+'-'+delta+'.png')});
+    assert.equal(record.after.retained,true);
+    assert.equal(record.after.more,false);
+    assert.equal(record.after.tabs.some(t=>t.folded),delta>0,'positive overflow must fold labels');
+    if(delta>0){assert.equal(record.after.tabs.find(t=>t.selected).folded,false);assert.ok(record.after.tabs.filter(t=>!t.selected).every(t=>t.folded));assert.ok(record.after.scroll<=record.after.client);}
+   }
+  }
   const left=page.locator('.win-dock-group[data-dock-edge="left"]');await left.evaluate(g=>g.style.width='180px');await settle();await page.locator('[data-dock-key="workspace"]').focus();
   await page.keyboard.press('ArrowRight');assert.equal(await page.locator('[data-dock-key="skills"]').evaluate(t=>t===document.activeElement),true);await page.keyboard.press('Enter');await settle();
   assert.equal(await page.locator('[data-dock-key="skills"]').getAttribute('aria-selected'),'true');
