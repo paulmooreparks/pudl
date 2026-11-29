@@ -33,16 +33,6 @@ function validateRelease(value, release) {
   }
 }
 
-function checkDraftAccess(value, env, head, tagCommit, api) {
-  const ref = 'refs/heads/fix/release-draft-attestation-permissions-20261129';
-  if (env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || env.GITHUB_REPOSITORY !== REPO ||
-      env.GITHUB_REF !== ref || env.GITHUB_WORKFLOW_REF !== WORKFLOW + '@' + ref ||
-      env.GITHUB_SHA !== head || tagCommit !== value.commit) throw new Error('Invalid draft-access probe context');
-  const endpoint = 'repos/' + REPO + '/releases/' + value.releaseId;
-  validateRelease(value, api(endpoint));
-  return { endpoint, releaseId: value.releaseId, tag: value.tag, commit: value.commit, checkOnly: true };
-}
-
 function selectAssets(value, assets) {
   if (!Array.isArray(assets)) throw new Error('Invalid release assets');
   const prefix = 'pudl-' + value.tag.slice(1);
@@ -107,12 +97,6 @@ function main(command, env = process.env) {
   const value = inputs(env);
   const run = (file, args) => execFileSync(file, args, { windowsHide: true, maxBuffer: 256 * 1024 * 1024 });
   const git = args => run('git', args).toString('utf8').trim();
-  if (command === 'check-draft') {
-    console.log(JSON.stringify(checkDraftAccess(value, env, git(['rev-parse', 'HEAD']),
-      git(['rev-parse', value.tag + '^{commit}']),
-      endpoint => JSON.parse(run('gh', ['api', '--method', 'GET', endpoint]).toString('utf8'))), null, 2));
-    return;
-  }
   validateContext(value, env, git(['rev-parse', 'HEAD']), git(['rev-parse', value.tag + '^{commit}']));
   assertGhVersion(run('gh', ['--version']).toString('utf8'));
   const directory = path.resolve('attestation-subjects');
@@ -135,7 +119,7 @@ function main(command, env = process.env) {
   } else throw new Error('Usage: node build/attest-release.js download|verify');
 }
 
-module.exports = { inputs, validateContext, validateRelease, selectAssets, verificationArgs, assertGhVersion, downloadSubjects, checkDraftAccess };
+module.exports = { inputs, validateContext, validateRelease, selectAssets, verificationArgs, assertGhVersion, downloadSubjects };
 if (require.main === module) {
   try { main(process.argv[2]); } catch (error) { console.error(error); process.exitCode = 1; }
 }

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { inputs, validateContext, validateRelease, selectAssets, verificationArgs, assertGhVersion, downloadSubjects, checkDraftAccess } = require('./attest-release');
+const { inputs, validateContext, validateRelease, selectAssets, verificationArgs, assertGhVersion, downloadSubjects } = require('./attest-release');
 const repo = 'paulmooreparks/pudl', commit = 'a'.repeat(40), tag = 'v0.113.0';
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const zip = Buffer.from('invented ZIP bytes');
@@ -11,24 +11,6 @@ const env = { RELEASE_ID: '42', RELEASE_TAG: tag, RELEASE_COMMIT: commit, ZIP_SH
   GITHUB_WORKFLOW_REF: repo + '/.github/workflows/release-attest.yml@refs/heads/main' };
 const value = inputs(env);
 const release = { id: 42, tag_name: tag, draft: true, url: 'https://api.github.com/repos/' + repo + '/releases/42' };
-
-test('draft probe performs only the guarded release GET and rejects foreign context or draft identity', () => {
-  const ref = 'refs/heads/fix/release-draft-attestation-permissions-20261129';
-  const probe = { ...env, GITHUB_REF: ref, GITHUB_WORKFLOW_REF: repo + '/.github/workflows/release-attest.yml@' + ref };
-  const calls = [];
-  const result = checkDraftAccess(value, probe, commit, commit, endpoint => { calls.push(endpoint); return release; });
-  assert.deepEqual(calls, ['repos/' + repo + '/releases/42']);
-  assert.equal(result.checkOnly, true);
-  for (const change of [{ GITHUB_EVENT_NAME: 'push' }, { GITHUB_REPOSITORY: 'fork/pudl' },
-    { GITHUB_REF: 'refs/heads/main' }, { GITHUB_SHA: 'b'.repeat(40) }, { GITHUB_WORKFLOW_REF: 'other' }]) {
-    assert.throws(() => checkDraftAccess(value, { ...probe, ...change }, commit, commit, () => { throw new Error('must not fetch'); }), /context/);
-  }
-  assert.throws(() => checkDraftAccess(value, probe, commit, 'b'.repeat(40), () => release), /context/);
-  for (const change of [{ id: 43 }, { tag_name: 'v9.9.9' }, { draft: false }]) {
-    assert.throws(() => checkDraftAccess(value, probe, commit, commit, () => ({ ...release, ...change })), /identity/);
-  }
-  assert.throws(() => checkDraftAccess(value, probe, commit, commit, () => { throw new Error('HTTP 403'); }), /403/);
-});
 const assets = [[7, 'pudl-0.113.0.zip', zip], [8, 'pudl-0.113.0-dist-manifest.json', manifest]].map(([id, name, bytes]) =>
   ({ id, name, state: 'uploaded', size: bytes.length, digest: 'sha256:' + hash(bytes), url: 'https://api.github.com/repos/' + repo + '/releases/assets/' + id }));
 

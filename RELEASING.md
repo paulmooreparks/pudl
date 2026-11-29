@@ -35,7 +35,7 @@ Before publication, the command dispatches the release attestation workflow once
 
 The attestation job alone has `contents: write`, alongside its signing permissions. GitHub's [release API documentation](https://docs.github.com/en/rest/releases/releases#list-releases) limits draft visibility to users with push access; the read-only job token failed its first draft GET with HTTP 403 during the unpublished 0.112.1 attempt. [Job-level permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idpermissions) keep this access out of the workflow's default read scope.
 
-The permission repair includes a `check_only` dispatch confined to `fix/release-draft-attestation-permissions-20261129`. It validates the dispatch, checkout, workflow identity and preserved tag commit, then performs one explicit GET for the named draft and validates its ID, tag and API URL. Download, signing and verification steps are skipped. This check proves draft access with the attestation job's token; it does not prove signing. Normal publication still requires the exact `main` source and tag guards described above.
+The normal subject-download step checks draft access and identity before any signing step can run. A failure at that GET stops the workflow and leaves the draft unpublished.
 
 After verification, the command publishes the release and compares every script and stylesheet on jsDelivr with the tagged bytes. It writes `tests/output/release-<version>/result.json`, including the attestation result. Add `--dry-run` to run the preflight checks and build the archive without creating a tag, draft, attestation run or release.
 

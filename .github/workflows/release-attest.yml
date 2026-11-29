@@ -4,11 +4,6 @@ run-name: Attest release ${{ inputs.release_id }}
 on:
   workflow_dispatch:
     inputs:
-      check_only:
-        description: Read-only draft access probe, without signing
-        required: false
-        default: false
-        type: boolean
       release_id:
         description: Exact draft release ID
         required: true
@@ -35,7 +30,7 @@ permissions:
 
 jobs:
   attest:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'paulmooreparks/pudl' && ((inputs.check_only && github.ref == 'refs/heads/fix/release-draft-attestation-permissions-20261129') || (!inputs.check_only && github.ref == 'refs/heads/main' && github.sha == inputs.commit))
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'paulmooreparks/pudl' && github.ref == 'refs/heads/main' && github.sha == inputs.commit
     permissions:
       contents: write
       id-token: write
@@ -60,19 +55,13 @@ jobs:
         with:
           node-version: '22'
       - name: Validate draft and download exact subjects
-        if: ${{ !inputs.check_only }}
         id: subjects
         run: node build/attest-release.js download
       - name: Attest the verified ZIP and distribution manifest
-        if: ${{ !inputs.check_only }}
         uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
           subject-path: |
             ${{ steps.subjects.outputs.zip }}
             ${{ steps.subjects.outputs.manifest }}
       - name: Verify both subjects against this workflow and source commit
-        if: ${{ !inputs.check_only }}
         run: node build/attest-release.js verify
-      - name: Check draft access without downloading or signing
-        if: ${{ inputs.check_only }}
-        run: node build/attest-release.js check-draft
