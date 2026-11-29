@@ -1,3 +1,4 @@
+const { selectSkins } = require('./skin-sweep');
 const { launch, ROOT } = require('./lib');
 let failures = 0;
 function check(name, ok, detail) {
@@ -21,7 +22,7 @@ function check(name, ok, detail) {
       const s = getComputedStyle(document.querySelector('[data-win="counter"] .win-head [data-win-action="menu"]'));
       return [s.backgroundColor, s.backgroundImage, s.boxShadow];
     });
-    for (const theme of ['light', 'dark']) for (const skin of ['standard', 'bevel', 'gel', 'glaze', 'matte', 'ink', 'alloy', 'glass']) {
+    for (const theme of ['light', 'dark']) for (const skin of selectSkins(['standard', 'bevel', 'gel', 'glaze', 'matte', 'ink', 'alloy', 'glass'])) {
       await page.evaluate(({ theme, skin }) => {
         document.documentElement.setAttribute('data-theme', theme);
         document.documentElement.setAttribute('data-skin', skin);

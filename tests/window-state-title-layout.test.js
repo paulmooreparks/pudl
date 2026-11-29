@@ -1,3 +1,4 @@
+const { selectSkins } = require('./skin-sweep');
 const assert = require('node:assert/strict');
 const { launch, ROOT, out } = require('./lib');
 
@@ -8,7 +9,7 @@ const { launch, ROOT, out } = require('./lib');
     await p.goto(ROOT + '/tests/fixtures/window-status.html');
     await p.waitForSelector('[data-win="status"] .win-execution', { state: 'attached' });
     const settle = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
-    for (const skin of ['standard', 'bevel', 'gel', 'glaze', 'matte', 'ink', 'alloy', 'glass']) {
+    for (const skin of selectSkins(['standard', 'bevel', 'gel', 'glaze', 'matte', 'ink', 'alloy', 'glass'])) {
       if (skin !== 'standard') await p.addStyleTag({ url: ROOT + '/dist/pudl-skin-' + skin + '.css' });
       for (const theme of ['light', 'dark']) {
         await p.evaluate(({ skin, theme }) => { document.documentElement.dataset.skin = skin; document.documentElement.dataset.theme = theme; }, { skin, theme });
@@ -44,7 +45,7 @@ const { launch, ROOT, out } = require('./lib');
       const states = { a1: 'working', b1: 'waiting', a2: 'idle', b2: 'stuck' };
       document.querySelectorAll('.win').forEach(w => { w.removeAttribute('data-win-attention'); w.removeAttribute('data-win-running'); const state = states[w.dataset.win]; if (state) w.dataset.winState = state; });
     });
-    for (const skin of ['standard', 'bevel', 'gel', 'glaze', 'matte', 'ink', 'alloy', 'glass']) {
+    for (const skin of selectSkins(['standard', 'bevel', 'gel', 'glaze', 'matte', 'ink', 'alloy', 'glass'])) {
       if (skin !== 'standard') await p.addStyleTag({ url: ROOT + '/dist/pudl-skin-' + skin + '.css' });
       for (const theme of ['light', 'dark']) {
         await p.evaluate(({ skin, theme }) => { document.documentElement.dataset.skin = skin; document.documentElement.dataset.theme = theme; }, { skin, theme }); await settle();

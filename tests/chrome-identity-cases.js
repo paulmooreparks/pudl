@@ -1,3 +1,4 @@
+const { selectSkins } = require('./skin-sweep');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { launch, ROOT, out } = require('./lib');
@@ -110,7 +111,7 @@ module.exports = async function runIdentity(skins) {
     assert.equal(await page.locator('#sample-unknown .glyph').evaluate(n=>getComputedStyle(n).backgroundColor),await page.locator('#sample-unknown .glyph').evaluate(n=>getComputedStyle(n).color));
     await page.evaluate(() => document.querySelector('#sample-unknown .glyph').setAttribute('data-identity-kind','unknown'));
     await page.evaluate(() => pudlLauncher.open(catalog));await page.locator('#catalog:popover-open').waitFor();
-    for (const skin of skins) for (const theme of ['light','dark']) {
+    for (const skin of selectSkins(skins)) for (const theme of ['light','dark']) {
       await page.evaluate(async ({skin,theme})=>{await identitySkin(skin);document.documentElement.dataset.theme=theme;}, {skin,theme});
       await settle(page);
       const ink = theme==='dark'?dark:light;

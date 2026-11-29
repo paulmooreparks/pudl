@@ -1,5 +1,4 @@
-const { launch, ROOT, out, engine } = require('./lib');
-const { AxeBuilder } = require('@axe-core/playwright');
+let launch, ROOT, out, engine;
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -189,6 +188,8 @@ function check(name, ok, detail) {
   if (!ok) failures++;
 }
 async function main() {
+  ({ launch, ROOT, out, engine } = require('./lib'));
+  const { AxeBuilder } = require('@axe-core/playwright');
   const media = engine === 'webkit';
   const videoDirectory = out('shared-docks-video');
   const trace = out('shared-docks-trace.zip'), stateFile = out('shared-docks-state.json'), mediaFile = out('shared-docks-media.json');

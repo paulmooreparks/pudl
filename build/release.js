@@ -22,6 +22,10 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
+const { findFullGate } = require('./release-gate');
+const { attestDraft } = require('./release-attestation');
+const { verificationArgs, assertGhVersion } = require('./attest-release');
+const setAside = require('../tests/set-aside');
 
 const REPO = 'paulmooreparks/pudl';
 const ROOT = path.resolve(__dirname, '..');
@@ -106,6 +110,9 @@ async function publish() {
     if (!dryRun) finish(1);
   }
 
+  let cliError = null;
+  try { assertGhVersion(gh('--version')); } catch (error) { cliError = error.message; }
+  check('GitHub CLI supports exact attestation verification', cliError === null, cliError);
   git('fetch', '--quiet', '--tags', 'origin', 'main');
   const commit = git('rev-parse', 'HEAD');
   const show = file => run('git', ['show', commit + ':' + file]);
@@ -126,6 +133,15 @@ async function publish() {
   const runs = JSON.parse(gh('run', 'list', '-R', REPO, '--workflow', 'test.yml', '--commit', commit, '--status', 'success', '--json', 'url,event', '--limit', '5'));
   check('the hosted Tests gate passed for this commit', runs.length > 0, runs.length ? runs[0].url : 'no successful run for ' + commit);
   result.gate = runs.length ? runs[0].url : null;
+
+  let fullGate = null, fullGateError = null;
+  try {
+    setAside.load(fs.readdirSync(path.join(ROOT, 'tests')).filter(file => file.endsWith('.test.js')));
+    fullGate = findFullGate(REPO, result.tree, endpoint => JSON.parse(gh('api', endpoint)));
+  } catch (error) { fullGateError = error.message; }
+  check('the full nightly or before-release profile passed for this tree', fullGate,
+    fullGate ? fullGate.url : fullGateError || 'Run the Tests workflow with the full profile for this branch before release');
+  result.fullGate = fullGate;
 
   if (!dryRun) {
     git('tag', '-a', tag, '-m', 'PUDL ' + version, commit);
@@ -169,8 +185,8 @@ async function publish() {
   fs.writeFileSync(path.join(out, sumName), zipHash + '  ' + zipName + '\n', 'utf8');
   result.archive = { name: zipName, sha256: zipHash };
   const assets = [zip, path.join(out, sumName)];
+  const manifest = path.join(out, 'pudl-' + version + '-dist-manifest.json');
   if (!dryRun) {
-    const manifest = path.join(out, 'pudl-' + version + '-dist-manifest.json');
     run(process.execPath, ['build/release-manifest.js', tag, manifest]);
     assets.push(manifest);
   }
@@ -187,6 +203,15 @@ async function publish() {
   gh('release', 'download', tag, '-R', REPO, '--dir', fetched);
   check('uploaded archive is byte-identical to the tagged archive', sha256(fs.readFileSync(path.join(fetched, zipName))) === zipHash, zipHash);
   check('uploaded checksum names that archive', fs.readFileSync(path.join(fetched, sumName), 'utf8') === zipHash + '  ' + zipName + '\n');
+  const draft = JSON.parse(gh('release', 'view', tag, '-R', REPO, '--json', 'databaseId,tagName,isDraft'));
+  check('the created release is still the expected draft', draft.isDraft === true && draft.tagName === tag && Number.isSafeInteger(draft.databaseId));
+  try {
+    result.attestation = await attestDraft({ repo: REPO, releaseId: draft.databaseId, tag, commit, zip, manifest,
+      zipHash, manifestHash: sha256(fs.readFileSync(manifest)) }, { gh, verificationArgs });
+    check('ZIP and distribution manifest attestations verify at the released source', true, result.attestation.run);
+  } catch (error) {
+    check('ZIP and distribution manifest attestations verify at the released source', false, error.message);
+  }
   gh('release', 'edit', tag, '-R', REPO, '--draft=false');
   result.release = 'https://github.com/' + REPO + '/releases/tag/' + tag;
 

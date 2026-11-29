@@ -1,3 +1,4 @@
+const { selectSkins } = require('./skin-sweep');
 /* A stack is a button and an ordinary taskbar entry is a link, so they take
    their line height from different places. Every entry in one taskbar row
    must still be the same height, whatever the skin, theme, execution state,
@@ -93,7 +94,7 @@ const { launch, ROOT, out } = require('./lib');
       for (const value of [1250, 560, 1250, 560, 1250]) { await width(value); seen.add(Math.round((await equalRow('width ' + value, [])) * 10)); }
       assert.equal(seen.size, 1, 'one height throughout: ' + [...seen]);
     });
-    for (const skin of ['standard', ...require('../skins/registry.json').map(entry => entry.id)]) {
+    for (const skin of selectSkins(['standard', ...require('../skins/registry.json').map(entry => entry.id)])) {
       for (const theme of ['light', 'dark']) {
         await scenario(skin + ' ' + theme + ' with execution states', async () => {
           if (skin !== 'standard') await page.addStyleTag({ url: ROOT + '/dist/pudl-skin-' + skin + '.css' });

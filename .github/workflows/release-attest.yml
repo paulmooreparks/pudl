@@ -1,0 +1,65 @@
+name: Attest release
+run-name: Attest release ${{ inputs.release_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: Exact draft release ID
+        required: true
+        type: string
+      tag:
+        description: Release tag
+        required: true
+        type: string
+      commit:
+        description: Exact main commit
+        required: true
+        type: string
+      zip_sha256:
+        description: Expected ZIP SHA256
+        required: true
+        type: string
+      manifest_sha256:
+        description: Expected distribution manifest SHA256
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+jobs:
+  attest:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'paulmooreparks/pudl' && github.ref == 'refs/heads/main' && github.sha == inputs.commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_ID: ${{ inputs.release_id }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      RELEASE_COMMIT: ${{ inputs.commit }}
+      ZIP_SHA256: ${{ inputs.zip_sha256 }}
+      MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+    steps:
+      - name: Checkout dispatch commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate draft and download exact subjects
+        id: subjects
+        run: node build/attest-release.js download
+      - name: Attest the verified ZIP and distribution manifest
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: |
+            ${{ steps.subjects.outputs.zip }}
+            ${{ steps.subjects.outputs.manifest }}
+      - name: Verify both subjects against this workflow and source commit
+        run: node build/attest-release.js verify

@@ -1,3 +1,4 @@
+const { selectSkins } = require('./skin-sweep');
 const assert=require('assert/strict');
 const fs=require('fs');
 const {launch,ROOT,out,engine}=require('./lib');
@@ -8,7 +9,7 @@ const {launch,ROOT,out,engine}=require('./lib');
    const context=await browser.newContext({hasTouch:touch,viewport:{width:1440,height:950}});
    try{
     const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-    for(const skin of ['standard','bevel','gel','glaze','matte','ink','alloy','alloy-bold','glass'])for(const theme of ['light','dark']){
+    for(const skin of selectSkins(['standard','bevel','gel','glaze','matte','ink','alloy','alloy-bold','glass']))for(const theme of ['light','dark']){
      await page.setViewportSize({width:1440,height:950});
      await page.goto(ROOT+'/tests/fixtures/chrome-height-pin.html?native=1&skin='+skin+'&theme='+theme);await page.waitForFunction(()=>window.fixtureReady);
      await page.addScriptTag({url:ROOT+'/dist/pudl-native.js'});

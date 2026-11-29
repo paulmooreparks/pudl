@@ -1,3 +1,4 @@
+const { selectSkins } = require('./skin-sweep');
 const assert = require('node:assert/strict');
 const { launch, ROOT, out } = require('./lib');
 (async () => {
@@ -13,7 +14,7 @@ const { launch, ROOT, out } = require('./lib');
     });
     async function frames() { await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))); }
     await frames();
-    for (const skin of ['standard', ...require('../skins/registry.json').map(entry => entry.id)]) {
+    for (const skin of selectSkins(['standard', ...require('../skins/registry.json').map(entry => entry.id)])) {
       if (skin !== 'standard') await p.addStyleTag({url:ROOT+'/dist/pudl-skin-'+skin+'.css'});
       for (const theme of ['light','dark']) {
         await p.evaluate(({skin,theme})=>{document.documentElement.dataset.skin=skin;document.documentElement.dataset.theme=theme;}, {skin,theme});
