@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Dock activation reproduction</title>
+<link rel="stylesheet" href="../../dist/pudl.css">
+<link rel="stylesheet" href="../../dist/pudl-windows.css">
+<script src="../../dist/pudl-windows.js" defer></script>
+<style>html,body{margin:0;height:100%}.win-host{height:100%}.win-body{padding:12px}#request-row{display:block;width:300px;height:80px}</style>
+</head><body>
+<main class="win-host"><div class="win-layer" data-win-layer data-win-src="#source-{key}" data-win-default="left,right,requests,setup" data-win-dock-tabs="all" data-win-dock-splits data-win-dock-rail-width="960"></div></main>
+<template id="source-left"><section class="win" data-win="left" data-win-mode="dock-left" style="--win-s:.25"><header class="win-head"><h2 class="win-title">Left pane</h2></header><div class="win-body">Left pane</div></section></template>
+<template id="source-right"><section class="win" data-win="right" data-win-mode="dock-right" style="--win-s:.25"><header class="win-head"><h2 class="win-title">Right pane</h2></header><div class="win-body">Right pane</div></section></template>
+<template id="source-requests"><section class="win" data-win="requests" data-win-mode="maximized" data-win-room="84rem"><header class="win-head"><h2 class="win-title">Requests</h2></header><div class="win-body"><button id="request-row" onclick="window.selected=true">Open request</button></div></section></template>
+<template id="source-setup"><section class="win" data-win="setup" data-win-mode="floating" style="--win-x:.25;--win-y:.25;--win-w:.5;--win-h:.5"><header class="win-head"><h2 class="win-title">Setup</h2></header><div class="win-body">Ordinary floating window</div></section></template>
+</body></html>

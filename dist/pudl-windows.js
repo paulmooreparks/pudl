@@ -157,6 +157,7 @@
   var pending = {};        // key -> true while its window is loading
   var urlTimer = 0;
   var suppressClick = false;
+  var heldActivation = null;
   var defaults = [];       // keys of the windows open when the address names none
   var bare = null;         // the window parameters of the state an address naming none produced
   var closing = {};        // key -> why its window is about to close, for pudl:window-close
@@ -5874,15 +5875,42 @@
     }
   }
 
+  function holdContentActivation(e, el, key) {
+    if (heldActivation) heldActivation.end();
+    var target = e.target;
+    var observer = new MutationObserver(function () {
+      if (!target.isConnected || !el.isConnected || !layer.isConnected) end();
+    });
+    function released(event) { if (event.pointerId === e.pointerId) end(); }
+    function focus(event) { if (!el.contains(event.target)) end(); }
+    function end() {
+      document.removeEventListener('pointerup', released, true);
+      document.removeEventListener('pointercancel', released, true);
+      document.removeEventListener('pointerdown', end, true);
+      document.removeEventListener('keydown', end, true);
+      document.removeEventListener('focusin', focus, true);
+      window.removeEventListener('blur', end);
+      window.removeEventListener('pagehide', end);
+      observer.disconnect();
+      if (heldActivation && heldActivation.end === end) heldActivation = null;
+    }
+    heldActivation = { key: key, end: end };
+    document.addEventListener('pointerup', released, true);
+    document.addEventListener('pointercancel', released, true);
+    document.addEventListener('pointerdown', end, true);
+    document.addEventListener('keydown', end, true);
+    document.addEventListener('focusin', focus, true);
+    window.addEventListener('blur', end);
+    window.addEventListener('pagehide', end);
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
   function onPointerDown(e) {
     if (e.button !== 0) return;
     var el = e.target.closest('.win');
     if (!el || !layer.contains(el)) return;
     var key = el.getAttribute('data-win');
     windowChoice++;
-
-    /* A press anywhere in a window raises it at once, before any drag. */
-    if (state.top !== key) commit(fronted(state, key), false);
 
     /* A press on the frame or the title bar is cancelled below, so that a
        drag selects no text, and a cancelled press moves no focus, so the
@@ -5891,6 +5919,7 @@
        usual. */
     var handle = e.target.closest('.win-rh');
     if (handle) {
+      if (state.top !== key) commit(fronted(state, key), false);
       e.preventDefault();
       focusWindow(key);
       gesture({ currentTarget: handle, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY },
@@ -5901,10 +5930,15 @@
        included; a press that does not move stays a click on the link. */
     var head = e.target.closest('.win-head');
     if (head && !e.target.closest('button, input, select, textarea, .win-chrome')) {
+      if (state.top !== key) commit(fronted(state, key), false);
       e.preventDefault();
       focusWindow(key);
       gesture({ currentTarget: head, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY }, key, null);
+      return;
     }
+    /* Content keeps its geometry through release. Native click capture
+       activates after the browser has selected the click's target/path. */
+    holdContentActivation(e, el, key);
   }
 
   function onDoubleClick(e) {
@@ -5923,6 +5957,9 @@
     /* Remembered, so that bringing the window forward later gives focus
        back to what had it. */
     if (!e.target.closest('.menu-panel')) lastFocus[key] = e.target;
+    /* This is a held-window activation policy, independent of focus origin.
+       Matching release/cancel removes it before release-target handlers. */
+    if (heldActivation && heldActivation.key === key) return;
     if (state.top !== key && !isHidden(state, key)) commit(fronted(state, key), false);
   }
 
@@ -5969,7 +6006,12 @@
     zOrder = Object.keys(wins);
 
     layer.addEventListener('click', function (e) {
-      if (suppressClick) { suppressClick = false; e.preventDefault(); e.stopPropagation(); }
+      if (suppressClick) { suppressClick = false; e.preventDefault(); e.stopPropagation(); return; }
+      if (e.button !== 0) return;
+      var el = e.target.closest && e.target.closest('.win');
+      if (!el || !layer.contains(el)) return;
+      var key = el.getAttribute('data-win');
+      if (state.top !== key && !isHidden(state, key)) commit(fronted(state, key), false);
     }, true);
     document.addEventListener('click', onClick);
     document.addEventListener('submit', onSubmit);

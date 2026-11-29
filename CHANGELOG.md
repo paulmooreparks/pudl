@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.112.1 (2026-11-29)
+
+- Pressing window content or a control no longer activates a background window before pointer release. Activation during native click dispatch prevents room-driven dock changes from displacing the initial target before the browser chooses where to deliver the click. A held-pointer guard ends on matching release or cancellation, a later press, keyboard input, focus into another window, target removal or loss of the active page. Title dragging and frame resizing retain immediate activation.
 
 - Back and Forward no longer reload a page that has no regions. `pudl-regions.js` loaded the address whenever a history entry differed in a field that was not a window's, such as a host's `start` and `start-mode` launcher fields, and that redrew every window. A host replaces `pudl-regions.js` and needs no other change; it keeps restoring its own state in its `popstate` listener. A page that does have regions swaps them as before.
 - New optional `pudl-settle.js` gives `pudlSettled()`, a promise that resolves when the page and its fonts have loaded and PUDL has finished the frames, resize observations and short timers it queued. `pudl:settled` fires on the document at the same moment, and `pudlBusy()` lets a host report work of its own. Load the script before the other PUDL scripts. A page that does not load it is unchanged. See [the settled signal](docs/SETTLED.md).
 - `pudl-skins.js` no longer accepts a skin whose stylesheet failed to load. Each skin file now sets `--pudl-skin-<id>` on the root, and the runtime registers a skin only when that property is set. Replace the skin stylesheets together with `pudl-skins.js`. A host that compiles its own skins must compile them again; until it does, those skins are unavailable and Standard stays in effect. See [skins](docs/SKINS.md).
+
+Projects should replace the complete matching distribution. Existing launcher focus and dock tab presentation remain unchanged. Firefox issues [43](https://github.com/paulmooreparks/pudl/issues/43) and [44](https://github.com/paulmooreparks/pudl/issues/44), and request-reset issue [50](https://github.com/paulmooreparks/pudl/issues/50), are closed. The historical Firefox adoption restriction does not apply to this release. Installed-host behavior remains subject to downstream verification. See [shared docks](docs/SHARED-DOCKS.md) for room requests and pointer activation.
 
 ## 0.112.0 (2026-11-28)
 
