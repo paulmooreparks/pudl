@@ -769,9 +769,31 @@
   function soonPositionDockMenus(group) {
     if (group.__placeSoon) return;
     group.__placeSoon = true;
-    var go = function () { if (!group.__placeSoon) return; group.__placeSoon = false; if (group.isConnected) positionDockMenus(group); };
+    var go = function () { if (!group.__placeSoon) return; group.__placeSoon = false; if (group.isConnected) positionDockMenus(group, true); };
     requestAnimationFrame(go);
     later(go, 100);
+  }
+
+  function fitDockLabels(group) {
+    var list = group.querySelector('.win-dock-tablist'), more = group.querySelector(':scope > .win-dock-more');
+    if (!list || !more) return;
+    var tabs = Array.from(list.querySelectorAll('[role="tab"]'));
+    tabs.forEach(function (tab) { tab.removeAttribute('data-dock-label-folded'); });
+    group.removeAttribute('data-dock-overflow');
+    more.hidden = true;
+    if (group.hasAttribute('data-dock-rail')) return;
+    function overfull() { return list.scrollWidth > list.clientWidth + 1; }
+    function fold(selected) {
+      tabs.forEach(function (tab) {
+        if ((tab.getAttribute('aria-selected') === 'true') !== selected || !Array.from(tab.querySelectorAll('.win-item-glyph:not([hidden]),.win-item-icon:not([hidden])')).some(function (icon) { return icon.getClientRects().length && getComputedStyle(icon).visibility === 'visible'; })) return;
+        tab.setAttribute('data-dock-label-folded', '');
+        var name = tab.getAttribute('aria-label');
+        if (name) { setAttr(tab, 'title', name); setAttr(tab, 'data-tooltip', name); }
+      });
+    }
+    if (overfull()) fold(false);
+    if (overfull()) fold(true);
+    group.toggleAttribute('data-dock-overflow', overfull());
   }
 
   /* The tabs of a strip that are wholly or partly outside it, in strip
@@ -782,7 +804,7 @@
   function fitDockMore(group) {
     var more = group.querySelector(':scope > .win-dock-more'), list = group.querySelector('.win-dock-tablist');
     if (!more) return;
-    if (group.hasAttribute('data-dock-rail')) { more.hidden = true; more.__hidden = []; return; }
+    if (group.hasAttribute('data-dock-rail') || !group.hasAttribute('data-dock-overflow')) { more.hidden = true; more.__hidden = []; return; }
     more.hidden = false;
     var clip = list.getBoundingClientRect(), from = clip.left, to = clip.left + list.clientWidth;
     var hidden = Array.prototype.filter.call(list.querySelectorAll(':scope > [data-dock-entry]'), function (entry) {
@@ -822,8 +844,14 @@
       { owner: more, 'for': more, edges: { top: Math.round(r.top - 4), bottom: Math.round(r.bottom + 4) } });
   }
 
-  function positionDockMenus(group) {
+  function positionDockMenus(group, refit) {
+    if (refit) fitDockLabels(group);
     fitDockMore(group);
+    if (refit) {
+      var selectedTab = group.querySelector('[role="tab"][aria-selected="true"]');
+      if (selectedTab) selectedTab.parentElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      fitDockMore(group);
+    }
     var bounds = group.getBoundingClientRect(), list = group.querySelector('.win-dock-tablist'), clip = list.getBoundingClientRect();
     var rtl = getComputedStyle(group).direction === 'rtl';
     group.querySelectorAll('[data-dock-menu]').forEach(function (button) {
@@ -1167,7 +1195,7 @@
               if (!group.isConnected) return;
               var selectedTab = group.querySelector('[role="tab"][aria-selected="true"]');
               if (selectedTab) selectedTab.parentElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-              positionDockMenus(group);
+              positionDockMenus(group, true);
             });
           });
           group.__resizeObserver.observe(group);
@@ -1181,7 +1209,7 @@
             var menuKey = menu.getAttribute('data-dock-menu');
             if (railMode(state, edge)) dockPeek[edge] = menuKey;
             commit(raised(state, menuKey), false);
-            positionDockMenus(group);
+            positionDockMenus(group, true);
             var panel = document.getElementById('win-menu-' + menuKey);
             panel.setAttribute('data-menu-anchor', menu.id);
             openMenu(menuKey);

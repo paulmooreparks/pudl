@@ -39,7 +39,7 @@
       taskbar.insertBefore(taskbarButton, taskbar.firstChild); generatedTaskbarButton = true;
     }
     var current = 'closed', returnPopup = false, destroyed = false, signature = '';
-    var feedback = null, clickAction = null, inputIntent = 'search', requestInvoker = null;
+    var feedback = null, clickAction = null, inputIntent = 'browse', requestInvoker = null;
     var commandSession = false, returnTarget = null, presenting = false;
     var size = { width: 720, height: 600 }, popupHost = options.popupHost || document.body;
     var pin = root.querySelector('[data-launcher-pin]'), sizeButton = root.querySelector('[data-launcher-size]');
@@ -172,7 +172,7 @@
       cancelFeedback();
       if (!settings.reason || settings.reason === 'api' || settings.reason === 'init') returnPopup = false;
       if (!settings.force && signature && current === next && (next !== 'popup' || popup())) {
-        if (settings.focus) { if (next === 'pane' || next === 'popup') pudlStart.focus(root, settings.focus === 'browse' ? 'browse' : 'search'); else focusReturnTarget(); }
+        if (settings.focus) { if (next === 'pane' || next === 'popup') pudlStart.focus(root, settings.focus === 'search' ? 'search' : 'browse'); else focusReturnTarget(); }
         if (next === 'closed' || next === 'collapsed') clearReturnTarget();
         return true;
       }
@@ -192,9 +192,9 @@
         attr(root, 'popover', compactMode ? 'manual' : 'auto'); attr(root, 'role', 'dialog'); applySize();
       }
       current = next; sync();
-      if (next === 'popup' || compactMode && next === 'pane') { place(true); pudlStart.open(root, anchor(), { focus: settings.focus === false ? false : settings.focus === 'browse' ? 'browse' : 'search' }); place(); }
+      if (next === 'popup' || compactMode && next === 'pane') { place(true); pudlStart.open(root, anchor(), { focus: settings.focus === false ? false : settings.focus === 'search' ? 'search' : 'browse' }); place(); }
       pudlSplit.refresh(layout); pudlSplit.refresh(root);
-      if (settings.focus && next === 'pane') pudlStart.focus(root, settings.focus === 'browse' ? 'browse' : 'search');
+      if (settings.focus && next === 'pane') pudlStart.focus(root, settings.focus === 'search' ? 'search' : 'browse');
       if (settings.focus && (next === 'closed' || next === 'collapsed')) focusReturnTarget();
       presenting = false;
       if (next === 'closed' || next === 'collapsed') clearReturnTarget();
@@ -203,8 +203,8 @@
     function open(settings) {
       settings = settings || {};
       requestInvoker = settings.invoker || null;
-      var mode = settings.focus === 'browse' ? 'browse' : 'search';
-      if ((!compactMode && current === 'pane') || popup()) { pudlStart.focus(root, mode); return true; }
+      var mode = settings.focus === false ? false : settings.focus === 'search' ? 'search' : 'browse';
+      if ((!compactMode && current === 'pane') || popup()) { if (mode !== false) pudlStart.focus(root, mode); return true; }
       commandSession = Object.prototype.hasOwnProperty.call(settings, 'returnFocus');
       returnTarget = commandSession ? settings.returnFocus : null;
       return present(current === 'collapsed' ? 'pane' : 'popup', { focus: mode, reason: 'open' });
@@ -327,7 +327,7 @@
       if (button.hasAttribute('data-launcher-reset')) { e.preventDefault(); resetSize(); }
       if (button.hasAttribute('data-launcher-close')) { e.preventDefault(); present(pinned() ? 'collapsed' : 'closed', { focus: true, reason: 'close' }); }
     });
-    on(document, 'pointerdown', function (e) { inputIntent = e.pointerType === 'touch' || e.pointerType === 'pen' ? 'browse' : 'search'; }, true);
+    on(document, 'pointerdown', function () { inputIntent = 'browse'; }, true);
     on(document, 'click', function (e) { var control = e.target.closest && e.target.closest('button'); if (control && control.getAttribute('popovertarget') === root.id) requestInvoker = control; }, true);
     on(document, 'click', function (e) {
       if (!compactMode || !popup() || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
@@ -340,7 +340,7 @@
     on(document, 'pudl:taskbar-activation-end', function (e) {
       if (compactMode && popup() && e.detail.status === 'completed') present(pinned() ? 'collapsed' : 'closed', { reason: 'activate' });
     });
-    on(document, 'keydown', function () { inputIntent = 'search'; }, true);
+    on(document, 'keydown', function () { inputIntent = 'browse'; }, true);
     on(document, 'click', function (e) {
       if (e.defaultPrevented || (e.target.closest('button') !== button() && e.target.closest('button') !== taskbarButton) || root.hasAttribute('popover')) return;
       e.preventDefault(); toggle({ focus: inputIntent });

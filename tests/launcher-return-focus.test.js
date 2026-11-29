@@ -8,7 +8,7 @@ const fs=require('fs');
  await page.locator('#editor-a').focus();
  await page.evaluate(()=>pudlLauncher.open(document.getElementById('catalog-a'),{returnFocus:document.getElementById('editor-a')}));
  await page.locator('#catalog-a [data-start-query]').waitFor({state:'visible'});
- assert.equal(await page.locator('#catalog-a [data-start-query]').evaluate(n=>n===document.activeElement),true);
+ assert.equal(await page.locator('#catalog-a .destination').evaluate(n=>n===document.activeElement),true);
  await page.evaluate(()=>pudlLauncher.toggle(document.getElementById('catalog-a'),{returnFocus:document.activeElement}));
  assert.equal(await page.locator('#editor-a').evaluate(n=>n===document.activeElement),true,'closing toggle restores the opening editor');
  const records=[];

@@ -18,6 +18,11 @@ function check(name, ok, detail) {
   page.on('pageerror', e => errors.push(e.message));
   const URL = ROOT + '/tests/fixtures/dock-overflow.html';
   const settle = () => settled(page);
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+    const style = document.createElement('style');
+    style.textContent = '.win-dock-entry { min-width: 200px; }';
+    document.head.append(style);
+  }));
   const group = (edge, pane) => page.locator('.win-dock-group[data-dock-edge="' + edge + '"]' + (pane ? '[data-dock-pane]' : ':not([data-dock-pane])')).first();
   const more = (edge, pane) => group(edge, pane).locator(':scope > .win-dock-more');
   const menu = () => page.locator('.context-menu:popover-open');
@@ -42,6 +47,7 @@ function check(name, ok, detail) {
   });
 
   async function overflowChecks(edge, label, pane) {
+    check(label + ': the public minimum tab width produces real overflow', await group(edge, pane).locator('.win-dock-tablist').evaluate(list => list.scrollWidth > list.clientWidth + 1));
     const s = await strip(edge, pane);
     check(label + ': some tabs are hidden', s.hidden.length > 0, s);
     check(label + ': the More button shows', s.moreShown, s);

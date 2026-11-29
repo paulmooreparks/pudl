@@ -22,10 +22,10 @@ function adapt(opts) {
   return o;
 }
 
-async function launch() {
+async function launch(options = {}) {
   /* PUDL_EXECUTABLE points at a browser already installed, for machines
      whose browsers do not match Playwright's pinned builds. */
-  const b = await pw[engine].launch(process.env.PUDL_EXECUTABLE ? { executablePath: process.env.PUDL_EXECUTABLE } : {});
+  const b = await pw[engine].launch({ ...options, ...(process.env.PUDL_EXECUTABLE ? { executablePath: process.env.PUDL_EXECUTABLE } : {}) });
   const newPage = b.newPage.bind(b);
   const newContext = b.newContext.bind(b);
   /* Every page loads pudl-settle.js before anything else, as a host that

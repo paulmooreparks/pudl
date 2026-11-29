@@ -209,7 +209,7 @@ const { launch, ROOT, out } = require('./lib');
     await page.waitForSelector('.win[data-win="experience"]', { state: 'detached' });
     await guide.locator('[data-open-launcher]').click();
     assert.equal(await page.locator('#host-launcher').isVisible(), true, 'orientation button opens launcher');
-    assert.equal(await page.locator('#host-launcher [data-start-query]').evaluate(el => el === document.activeElement), true);
+    assert.equal(await page.evaluate(() => !!document.activeElement.closest('#host-launcher [data-start-items]')), true);
     for (const placement of ['title', 'top', 'taskbar']) {
       await page.goto(ROOT + '/samples/host-launcher-apps.html?launcher=' + placement + '&catalog=popup');
       await page.waitForFunction(() => document.body.dataset.presentation === 'popup');
