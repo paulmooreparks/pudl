@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.112.1 (2026-11-29)
+## 0.112.2 (2026-11-29)
+
+- Release attestation can read its draft release with job-scoped repository contents write permission. The source commit, tag, asset hashes and signer workflow remain pinned throughout publication.
 
 - Pressing window content or a control no longer activates a background window before pointer release. Matching release or cancellation activates the window even when no click follows, while preserving native click targeting when automatic docks make room. A held-pointer guard ends on matching release or cancellation, a later press, keyboard input, focus into another window, target removal or loss of the active page. Title dragging and frame resizing retain immediate activation.
 
@@ -9,6 +11,10 @@
 - `pudl-skins.js` no longer accepts a skin whose stylesheet failed to load. Each skin file now sets `--pudl-skin-<id>` on the root, and the runtime registers a skin only when that property is set. Replace the skin stylesheets together with `pudl-skins.js`. A host that compiles its own skins must compile them again; until it does, those skins are unavailable and Standard stays in effect. See [skins](docs/SKINS.md).
 
 Projects should replace the complete matching distribution. Existing launcher focus and dock tab presentation remain unchanged. Firefox issues [43](https://github.com/paulmooreparks/pudl/issues/43) and [44](https://github.com/paulmooreparks/pudl/issues/44), and request-reset issue [50](https://github.com/paulmooreparks/pudl/issues/50), are closed. The historical Firefox adoption restriction does not apply to this release. Installed-host behavior remains subject to downstream verification. See [shared docks](docs/SHARED-DOCKS.md) for room requests and pointer activation.
+
+## 0.112.1 (2026-11-29, unpublished)
+
+Publication stopped before signing because the attestation job's read-only token could not access the draft release. The original tag, draft and uploaded assets remain preserved. Version 0.112.2 carries the window activation fix and the other changes listed above with the corrected attestation permission.
 
 ## 0.112.0 (2026-11-28)
 
