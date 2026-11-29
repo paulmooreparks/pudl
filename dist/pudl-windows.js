@@ -5881,7 +5881,14 @@
     var observer = new MutationObserver(function () {
       if (!target.isConnected || !el.isConnected || !layer.isConnected) end();
     });
-    function released(event) { if (event.pointerId === e.pointerId) end(); }
+    function released(event) {
+      if (event.pointerId !== e.pointerId) return;
+      end();
+      /* Pointer Events 4.2.12.3 retains the down/up targets for click.
+         Fronting changes geometry, without replacing their nodes/ancestry. */
+      if (target.isConnected && el.isConnected && layer.contains(el) && wins[key] === el &&
+          state.top !== key && !isHidden(state, key)) commit(fronted(state, key), false);
+    }
     function focus(event) { if (!el.contains(event.target)) end(); }
     function end() {
       document.removeEventListener('pointerup', released, true);
@@ -5936,8 +5943,8 @@
       gesture({ currentTarget: head, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY }, key, null);
       return;
     }
-    /* Content keeps its geometry through release. Native click capture
-       activates after the browser has selected the click's target/path. */
+    /* Content keeps its geometry until the release target is selected.
+       Release fronts even without click; click capture also handles activation. */
     holdContentActivation(e, el, key);
   }
 

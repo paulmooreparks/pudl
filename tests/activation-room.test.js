@@ -62,13 +62,14 @@ const { launch, ROOT, out, settled } = require('./lib');
       assert.equal(await top(), 'setup');
       assert.equal(await page.evaluate(() => document.activeElement.id), 'request-other');
       await outside();
+      assert.equal(await top(), 'requests');
       assert.equal(await page.evaluate(() => !!window.selected), false);
       await focus('request-input'); assert.equal(await top(), 'requests');
     });
     await check('omitted click delivery leaves subsequent same-window focus active', async () => {
       await page.evaluate(() => document.addEventListener('click', e => e.stopImmediatePropagation(), { capture: true, once: true }));
       await press(); await page.mouse.up();
-      assert.equal(await top(), 'setup');
+      assert.equal(await top(), 'requests');
       assert.equal(await page.evaluate(() => !!window.selected), false);
       await focus('request-other'); assert.equal(await top(), 'requests');
     });
@@ -76,10 +77,43 @@ const { launch, ROOT, out, settled } = require('./lib');
       await press(); await focus('left-input');
       assert.equal(await top(), 'left'); await outside();
     });
+    await check('real text drag-selection fronts Requests on release', async () => {
+      await page.evaluate(() => {
+        const text = document.createElement('span'); text.id = 'select-text';
+        text.textContent = 'Invented request text for native selection';
+        text.style.cssText = 'display:block;width:320px;user-select:text';
+        document.getElementById('request-row').after(text);
+      });
+      const r = await page.locator('#select-text').boundingBox();
+      await page.mouse.move(r.x + 2, r.y + r.height / 2); await page.mouse.down();
+      await page.mouse.move(r.x + 180, r.y + r.height / 2, { steps: 8 });
+      assert.equal(await top(), 'setup');
+      assert.ok(await page.evaluate(() => getSelection().toString().length > 0));
+      await page.mouse.up(); assert.equal(await top(), 'requests');
+      assert.ok(await page.evaluate(() => getSelection().toString().length > 0));
+    });
+    await check('captured scrollbar-style drag fronts without click delivery', async () => {
+      await page.evaluate(() => {
+        const thumb = document.createElement('div'); thumb.id = 'scroll-thumb';
+        thumb.style.cssText = 'width:24px;height:48px;background:gray;touch-action:none';
+        thumb.addEventListener('pointerdown', e => thumb.setPointerCapture(e.pointerId));
+        thumb.addEventListener('pointermove', e => { if (e.buttons) thumb.dataset.dragged = 'true'; });
+        document.getElementById('request-row').after(thumb);
+        document.addEventListener('click', e => e.stopImmediatePropagation(), { capture: true, once: true });
+      });
+      const r = await page.locator('#scroll-thumb').boundingBox();
+      await page.mouse.move(r.x + 12, r.y + 24); await page.mouse.down();
+      await page.mouse.move(r.x + 12, r.y + 100, { steps: 5 });
+      assert.equal(await top(), 'setup');
+      assert.equal(await page.locator('#scroll-thumb').getAttribute('data-dragged'), 'true');
+      await page.mouse.up(); assert.equal(await top(), 'requests');
+      assert.equal(await page.evaluate(() => !!window.selected), false);
+    });
     await check('matching synthetic pointer cancellation retires held policy', async () => {
       await page.evaluate(() => document.addEventListener('pointerdown', e => { window.pressId = e.pointerId; }, { once: true }));
       await press();
       await page.evaluate(() => document.getElementById('request-row').dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: window.pressId })));
+      assert.equal(await top(), 'requests');
       await focus('request-other'); assert.equal(await top(), 'requests'); await outside();
     });
     await check('pressed target detachment retires held policy', async () => {

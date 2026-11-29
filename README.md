@@ -12,7 +12,7 @@ The web implementation is a stylesheet, a small theme script and a font, with op
 
 ## Release 0.112.1
 
-[PUDL 0.112.1](https://github.com/paulmooreparks/pudl/releases/tag/v0.112.1) defers window content activation until native click dispatch, preventing room-driven automatic dock changes from displacing the initial target before the browser chooses where to deliver the click. Title dragging and frame resizing retain their immediate activation. See [shared docks](docs/SHARED-DOCKS.md) for room requests and pointer activation.
+[PUDL 0.112.1](https://github.com/paulmooreparks/pudl/releases/tag/v0.112.1) keeps window controls stationary while pressed, then activates their window on matching release or cancellation, including presses that produce no click. Native click targeting is preserved when automatic docks make room. Title dragging and frame resizing retain their immediate activation. See [shared docks](docs/SHARED-DOCKS.md) for room requests and pointer activation.
 
 Back and Forward preserve pages without regions instead of reloading them. The optional [settled signal](docs/SETTLED.md) lets hosts wait for PUDL's queued layout work. Skin selection rejects stylesheets that failed to load; replace skin stylesheets together with the runtime, and rebuild any host-compiled skins. See [skins](docs/SKINS.md).
 
@@ -109,7 +109,7 @@ With floating windows as well:
       integrity="sha384-m60Q06MIqZf0o9VociUedHzQVNSWFQTrAEKU0ELbveDb5VxDmjW7lOczjfgkstZT"
       crossorigin="anonymous">
 <script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.112.1/dist/pudl-windows.js" defer
-        integrity="sha384-d0Ksa3z+ARHx6uJMBQO4e0elHazAdldaF2vgoi0rgm23BAIred6/qIbJU953G1zM"
+        integrity="sha384-rvkldTRlaQwEg8G84hvaOdd/9Kyc9Z3F4y5Va1C9sMQayZlSG+FeKVmzgEHFvbGE"
         crossorigin="anonymous"></script>
 ```
 

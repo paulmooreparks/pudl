@@ -103,7 +103,9 @@ Selecting a tab in a rail or a collapsed strip slides out its mounted window ove
 
 A window can request workspace width with `data-win-room="84rem"`. While that window is in front, automatic shared side docks collapse to rails, widest first, when needed to satisfy the request. Explicitly pinned docks remain open. The previous dock presentation returns when the window loses the front, closes or has enough room. This presentation policy does not rewrite the saved dock state.
 
-A press in window content or on a control activates the window at native click dispatch, after the browser has chosen the click target. Activation must not move the pressed control between press and release. While the primary pointer remains held in that window, focus is remembered without independently bringing it forward. Matching release or cancellation ends this guard, even if no click follows. Focus into another window and keyboard input retire the guard; normal focus-based activation then applies. Title dragging and frame resizing retain their immediate activation and existing gesture behavior.
+A press in window content or on a control activates the window on its matching pointer release or cancellation, including presses that produce no click. Activation must not move the pressed control while the pointer is held. While the primary pointer remains held in that window, focus is remembered without independently bringing it forward. Release or cancellation removes this guard before activating the still-present window. Focus into another window and keyboard input retire the guard; normal focus-based activation then applies. Title dragging and frame resizing retain their immediate activation and existing gesture behavior.
+
+Native click capture also activates the clicked window. Pointer Events defines the click target from the preceding pointerdown and pointerup targets and their current ancestry, so release-time activation preserves those nodes and their ancestry. Geometry changes after release do not require a synthetic click or timer. See [Pointer Events event dispatch](https://www.w3.org/TR/pointerevents3/#event-dispatch).
 
 ## More Tabs
 
