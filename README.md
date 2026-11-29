@@ -18,7 +18,7 @@ Back and Forward preserve pages without regions instead of reloading them. The o
 
 Projects should replace the complete matching distribution and account for the launcher's new default application-list focus. Hosts that require query focus can request `focus: 'search'`. Firefox issues [43](https://github.com/paulmooreparks/pudl/issues/43) and [44](https://github.com/paulmooreparks/pudl/issues/44), and request-reset issue [50](https://github.com/paulmooreparks/pudl/issues/50), are closed. The historical Firefox adoption restriction does not apply to 0.113.0. Native composition is supported in the query field; installed-host behavior remains subject to downstream verification.
 
-The preceding [0.112.0 release](https://github.com/paulmooreparks/pudl/releases/tag/v0.112.0) added scale-aware menu and taskbar heights, identity glyph colours, membership pin state and restored automatic dock expansion. Earlier capability and native-host qualifications remain documented in the linked guides. The examples below identify the matching 0.113.0 distribution and expected SHA384 values.
+The preceding [0.112.2 release](https://github.com/paulmooreparks/pudl/releases/tag/v0.112.2) preserves the first native click when automatic docks make room and activates the pressed window on release or cancellation even without a click. It also corrects draft access for release attestation. Version 0.112.1 remains unpublished with its original tag and draft assets. Earlier capability and native-host qualifications remain documented in the linked guides. The examples below identify the matching 0.113.0 distribution and expected SHA384 values.
 
 ## See it
 
@@ -109,7 +109,7 @@ With floating windows as well:
       integrity="sha384-0Qjoia4cMiXU981uwFOWkGQcU/+keABIrHKqtIWLJ3NzufVp8b6uJ1LJdDXnoVfF"
       crossorigin="anonymous">
 <script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.0/dist/pudl-windows.js" defer
-        integrity="sha384-6tR+FFzOntw8MoFaXuFLet8vgMFQOECVLvfKSzArT1RXeM9kXrXf0R+N0/S5HuGW"
+        integrity="sha384-sVCvElA1Ykb+beOVUp8mcB26LNEgzZ5pBaZ8aWGx3Inn1r8RirvPKFp5cBC+tJeY"
         crossorigin="anonymous"></script>
 ```
 

@@ -5,11 +5,23 @@
 - Shared dock strips fold unselected glyph or image tab labels first, then the selected label, before enabling the existing More menu and horizontal scrolling. Iconless names, counts, state marks and controls remain visible. Widening restores labels without replacing tab nodes or moving focus.
 - Launcher opening focuses the first enabled visible application action by default. Typing a printable character there moves focus to the query and filters the list. Existing query and category state are retained; explicit search focus and no-focus options remain available. Standalone Start retains its search default. Native composition remains supported in the query field.
 
+Projects should replace the complete matching distribution. Existing launcher integrations should account for the new default application-list focus; hosts that require query focus can request `focus: 'search'`. Firefox issues [43](https://github.com/paulmooreparks/pudl/issues/43) and [44](https://github.com/paulmooreparks/pudl/issues/44), and request-reset issue [50](https://github.com/paulmooreparks/pudl/issues/50), are closed. The historical Firefox adoption restriction does not apply to this release. Installed-host behavior and native IME behavior outside the query field require downstream verification.
+
+## 0.112.2 (2026-11-29)
+
+- Release attestation can read its draft release with job-scoped repository contents write permission. The source commit, tag, asset hashes and signer workflow remain pinned throughout publication.
+
+- Pressing window content or a control no longer activates a background window before pointer release. Matching release or cancellation activates the window even when no click follows, while preserving native click targeting when automatic docks make room. A held-pointer guard ends on matching release or cancellation, a later press, keyboard input, focus into another window, target removal or loss of the active page. Title dragging and frame resizing retain immediate activation.
+
 - Back and Forward no longer reload a page that has no regions. `pudl-regions.js` loaded the address whenever a history entry differed in a field that was not a window's, such as a host's `start` and `start-mode` launcher fields, and that redrew every window. A host replaces `pudl-regions.js` and needs no other change; it keeps restoring its own state in its `popstate` listener. A page that does have regions swaps them as before.
 - New optional `pudl-settle.js` gives `pudlSettled()`, a promise that resolves when the page and its fonts have loaded and PUDL has finished the frames, resize observations and short timers it queued. `pudl:settled` fires on the document at the same moment, and `pudlBusy()` lets a host report work of its own. Load the script before the other PUDL scripts. A page that does not load it is unchanged. See [the settled signal](docs/SETTLED.md).
 - `pudl-skins.js` no longer accepts a skin whose stylesheet failed to load. Each skin file now sets `--pudl-skin-<id>` on the root, and the runtime registers a skin only when that property is set. Replace the skin stylesheets together with `pudl-skins.js`. A host that compiles its own skins must compile them again; until it does, those skins are unavailable and Standard stays in effect. See [skins](docs/SKINS.md).
 
-Projects should replace the complete matching distribution. Existing launcher integrations should account for the new default application-list focus; hosts that require query focus can request `focus: 'search'`. Firefox issues [43](https://github.com/paulmooreparks/pudl/issues/43) and [44](https://github.com/paulmooreparks/pudl/issues/44), and request-reset issue [50](https://github.com/paulmooreparks/pudl/issues/50), are closed. The historical Firefox adoption restriction does not apply to this release. Installed-host behavior and native IME behavior outside the query field require downstream verification.
+Projects should replace the complete matching distribution. Existing launcher focus and dock tab presentation remain unchanged. Firefox issues [43](https://github.com/paulmooreparks/pudl/issues/43) and [44](https://github.com/paulmooreparks/pudl/issues/44), and request-reset issue [50](https://github.com/paulmooreparks/pudl/issues/50), are closed. The historical Firefox adoption restriction does not apply to this release. Installed-host behavior remains subject to downstream verification. See [shared docks](docs/SHARED-DOCKS.md) for room requests and pointer activation.
+
+## 0.112.1 (2026-11-29, unpublished)
+
+Publication stopped before signing because the attestation job's read-only token could not access the draft release. The original tag, draft and uploaded assets remain preserved. Version 0.112.2 carries the window activation fix and the other changes listed above with the corrected attestation permission.
 
 ## 0.112.0 (2026-11-28)
 

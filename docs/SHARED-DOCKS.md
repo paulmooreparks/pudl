@@ -99,6 +99,14 @@ Shift with the arrow keys toward or away from the central area resizes the share
 
 Selecting a tab in a rail or a collapsed strip slides out its mounted window over the central area. Working outside that window and its dock retracts it; its menus remain usable. Escape retracts it and returns focus to the tab, unless a menu or dialog needs the key first. Temporary slideouts are not saved in the URL. `pudlWindows.raise(key)` also reveals a docked window when its dock is collapsed.
 
+## Room requests and pointer activation
+
+A window can request workspace width with `data-win-room="84rem"`. While that window is in front, automatic shared side docks collapse to rails, widest first, when needed to satisfy the request. Explicitly pinned docks remain open. The previous dock presentation returns when the window loses the front, closes or has enough room. This presentation policy does not rewrite the saved dock state.
+
+A press in window content or on a control activates the window on its matching pointer release or cancellation, including presses that produce no click. Activation must not move the pressed control while the pointer is held. While the primary pointer remains held in that window, focus is remembered without independently bringing it forward. Release or cancellation removes this guard before activating the still-present window. Focus into another window and keyboard input retire the guard; normal focus-based activation then applies. Title dragging and frame resizing retain their immediate activation and existing gesture behavior.
+
+Native click capture also activates the clicked window. Pointer Events defines the click target from the preceding pointerdown and pointerup targets and their current ancestry, so release-time activation preserves those nodes and their ancestry. Geometry changes after release do not require a synthetic click or timer. See [Pointer Events event dispatch](https://www.w3.org/TR/pointerevents3/#event-dispatch).
+
 ## More Tabs
 
 A tab strip first tries its full labels without reserving More. If it overflows, it hides names on unselected tabs with a visible glyph or picture, then hides the selected tab's name if necessary. Iconless tabs keep their names. Counts, state marks, menu arrows and trailing controls remain, and folded tabs retain their full accessible names and label tooltips. Widening restores names in the same retained tab nodes without changing selection or focus. Icon rails retain their existing presentation.

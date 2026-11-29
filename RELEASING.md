@@ -33,7 +33,11 @@ The publish command stops at the first check that fails. It confirms that the co
 
 Before publication, the command dispatches the release attestation workflow once on `main`. The workflow requires the requested commit to match its own source and the peeled release tag. It downloads only the guarded draft's ZIP and distribution manifest by asset ID, checks both hashes, and uses `actions/attest-build-provenance` to attest those files. Both the workflow and the release command verify the attestations against this repository, the exact signer workflow, the source commit and `refs/heads/main`. GitHub CLI 2.102.0 or newer is required. A failed or ambiguous dispatch leaves the draft unpublished for inspection; the command does not silently retry it or fall back to checksum-only publication.
 
-After verification, the command publishes the release and compares every script and stylesheet on jsDelivr with the tagged bytes. It writes `tests/output/release-<version>/result.json`, including the attestation result. Add `--dry-run` to run the preflight checks and build the archive without creating a tag, draft, attestation run or release. The first real attestation execution is part of the next authorized patch release, not a prerequisite to merging these scripts.
+The attestation job alone has `contents: write`, alongside its signing permissions. GitHub's [release API documentation](https://docs.github.com/en/rest/releases/releases#list-releases) limits draft visibility to users with push access; the read-only job token failed its first draft GET with HTTP 403 during the unpublished 0.112.1 attempt. [Job-level permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idpermissions) keep this access out of the workflow's default read scope.
+
+The normal subject-download step checks draft access and identity before any signing step can run. A failure at that GET stops the workflow and leaves the draft unpublished.
+
+After verification, the command publishes the release and compares every script and stylesheet on jsDelivr with the tagged bytes. It writes `tests/output/release-<version>/result.json`, including the attestation result. Add `--dry-run` to run the preflight checks and build the archive without creating a tag, draft, attestation run or release.
 
 Read and write release files as UTF-8, including on Windows.
 

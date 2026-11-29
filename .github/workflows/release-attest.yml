@@ -27,12 +27,14 @@ on:
 
 permissions:
   contents: read
-  id-token: write
-  attestations: write
 
 jobs:
   attest:
     if: github.event_name == 'workflow_dispatch' && github.repository == 'paulmooreparks/pudl' && github.ref == 'refs/heads/main' && github.sha == inputs.commit
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
