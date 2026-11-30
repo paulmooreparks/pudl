@@ -18,7 +18,9 @@ The array is a logical stack. Existing rendering bands remain in effect: edge-do
 
 ## Restoration and lifecycle
 
-PUDL stages windows during restoration using the read-only `data-win-restoring` marker. They remain connected and measurable but are hidden until the restored geometry, stack and selection are applied. `pudl:window-open` retains its existing initialization timing and may occur while that marker is present. Applets should initialize their content there without treating restoration as a request to activate or focus themselves.
+PUDL stages new windows during restoration and uses the read-only `data-win-restoring` marker while applying restored geometry, stack and selection. In 0.114.0, host preparation completes for all staged targets before PUDL adopts or applies any of them. A preparation failure retains the whole prior arrangement, including its content and geometry. The [preparation contract](WINDOW-PREPARATION.md) defines failure and address handling.
+
+In 0.114.0, restoration emits `pudl:window-open` after the complete restored arrangement commits. A listener sees that committed state; its subsequent close, minimize or activation command is not undone by re-adoption. A target removed by an earlier listener receives no stale open notification. Hosts that must construct content before attachment use `pudlWindows.prepare`; window-open remains a notification for attached content rather than a preparation boundary.
 
 Fragment arrival order does not determine stack order. Failed fragments are removed from open state and the normalized stack. Replacement and rekey preserve the corresponding logical slot before applying normal activation rules, and closing a parent removes its children. Explicit activation continues to raise windows normally; raising replaces the current history entry as before.
 
