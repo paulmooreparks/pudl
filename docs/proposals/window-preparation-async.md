@@ -85,3 +85,40 @@ The design must define terminal results for command APIs and delegated actions, 
 Failure feedback must be accessible in a stable host surface. A console diagnostic alone does not explain a failed click. The design must identify the owner of pending/cancel affordances without revealing a loading target or stealing focus. Cancellation and supersession should not be reported as failures.
 
 The next source investigation will propose a pure exposure model and identify documented browser input boundaries. Independent contract review will propose a compatible staging and command-result shape, with explicit limits for abort-ignoring callbacks and reentrant listeners. These findings precede consumer review and any asynchronous implementation.
+
+## Exposure and input findings
+
+A candidate exposure evaluator needs copied arrangement, explicit stack and family order, dock selection, peek state, window metadata and content generations, plus captured environment measurements. It must produce candidate geometry and exposure without applying that geometry to the live surface. Existing helpers that read global stack, peek or room-rail state cannot safely evaluate a candidate unchanged.
+
+Potential exposure includes a positive body area gained by a partially occluded floating window, dock selection, rail opening or dismissal, and survivors uncovered by close, minimize or undock. A collapsed title or tab alone does not expose its body. New adoption still requires preparation even when its body is initially hidden.
+
+The bounded rectangle model can subtract higher opaque PUDL surfaces from each candidate body envelope. Custom transforms, transparency, external overlays and content-dependent geometry require a conservative preparation superset. The contract cannot claim exact screen-pixel visibility from that model. The implementation design must compare extracting a single value-producing layout planner with conservative route-specific target selection; it must not create a second layout engine that drifts from rendering.
+
+Documented browser behavior limits the input guarantee:
+
+- [HTML focus processing](https://html.spec.whatwg.org/multipage/interaction.html#focus-processing-model) leaves click focusability dependent on the user agent and platform; preventScroll does not prevent focus changes.
+- [UI Events](https://www.w3.org/TR/uievents/#event-type-focusin) makes focusin noncancelable. Owned cancelable keyboard commands can be intercepted before their default action, but that does not define a replacement for general keyboard navigation.
+- [Pointer Events compatibility mapping](https://www.w3.org/TR/pointerevents3/#compatibility-mapping-with-mouse-events) does not make pointerdown cancellation a universal focus-retention mechanism and does not suppress click, auxclick or contextmenu.
+- [DOM event dispatch](https://dom.spec.whatwg.org/#concept-event-dispatch) does not await a returned listener promise before continuing cancellation and activation processing.
+
+The proposed boundary is to defer PUDL-owned arrangement, history, lifecycle and programmatic focus. A commit may focus only if the user has not made a newer focus choice. Native focus, selection, content activation and environmental viewport changes require consumer agreement on the limit. The design cannot promise that a browser freezes those effects while awaiting preparation. A strict requirement to retain them across every route would need an explicit interaction redesign, not a timing workaround.
+
+## Staged-mode candidate for review
+
+An explicit staged opt-in can preserve the released synchronous registration behavior. The same prepare callback would receive the actual window as identity/metadata and a detached content fragment to populate, plus an abort signal, operation/content generation and resource-registration facility. Synchronous completion or a promise would complete staged content. An explicit unchanged result would preserve valid mounted editor nodes, selection and listeners; empty content must remain distinguishable from unchanged content.
+
+The content-container boundary is unresolved. The contract cannot assume that replacing `.win-body` preserves every host's content and controls. All targets must be validated before PUDL installs staged content and commits the full proposal. The host may not mutate live content, layout, focus or navigation during asynchronous preparation. No arbitrary host apply callback should run as part of the atomic installation boundary.
+
+Content invalidation must identify element plus generation, never key alone. It must cancel pending work without destroying the surface still retained on screen. Rekey, removal, replacement and callback replacement also invalidate affected attempts. Host disposal must be declared before hidden content is destroyed; visible content cannot be destroyed while a prior-surface guarantee is required.
+
+Resources registered to a pending attempt are released once when discarded. Successful installation transfers ownership to the installed generation. Replacement or removal releases old resources after the replacement commit. Registration after discard immediately releases that resource, so an abort-ignoring host cannot retain newly registered resources indefinitely. PUDL cannot reclaim resources the host never registers or prevent arbitrary later live-DOM mutation.
+
+A correlated operation-result entry point is one candidate for preserving legacy void and boolean returns. Existing methods must not return a truthy promise where callers expect a boolean. A new entry point could provide operation identity, a terminal-result promise and cancellation while routing through the same internal command engine. This is a public-surface tradeoff requiring comparison with a smaller additive extension of existing commands. Existing open/replace result statuses also require compatibility review.
+
+Final synchronous close-veto checks may be needed after preparation because arrangement generation does not reveal an editor's dirty state. Repeated checks require consumer agreement; veto listeners must not perform irreversible disposal. Commands reentered during installation/apply/history need a defined queue boundary, and lifecycle listeners must observe committed state. Arbitrary custom-element or host side effects remain outside rollback guarantees.
+
+One finite total operation budget must cover fragment loading and preparation. A 15000 ms default has been suggested for review, but has not been selected or justified against store latency. Alternatives include required finite host configuration. Duplicate joins must retain the original deadline. When browser execution is suspended, the invariant is refusal to commit after the logical deadline when execution resumes, not an exact wall-clock feedback paint.
+
+Staged mode also needs a persistent accessible status surface outside candidate content. The design must agree whether PUDL or the host owns localized pending/failure/timeout text and retry/cancel controls. Missing feedback configuration must fail before work starts. Cancellation and supersession must not produce misleading failure messages.
+
+These candidate shapes are design inputs only. The next review compares layout-planning cost and preparation amplification, then the smallest compatible staging/result/configuration interface. Consumer agreement on the native-input and environmental limits is required before the asynchronous contract is approved.
