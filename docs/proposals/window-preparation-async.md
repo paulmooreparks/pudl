@@ -245,6 +245,26 @@ Invalidation revokes readiness without retiring the old live lifetime. A failed 
 
 Host cleanup errors do not rewrite a completed result or trigger fallback, address repair or restoration. The host catches and reports its own cleanup failures and continues its resource cleanup. Unexpected commit-stage browser/host failure must be reported separately from preparation failure; its recovery policy remains an implementation-contract gap and cannot claim unchanged visuals without evidence. Exact field/event names and the invalidation signature still need final review.
 
+## Proposed synchronous invalidation
+
+The proposed call is invalidateContent({window, generation}), using the actual captured element and expected installed-generation token. There is no key-only lookup, selector or current-window default. It returns a synchronous receipt with status invalidated, stale or busy.
+
+Invalidated means readiness and overlapping pending authority are revoked before the call returns. PUDL latches abandonment before abort notification or promise settlement. The installed lifetime remains live with valid false and retirement pending; no DOM, geometry, focus, address or cleanup changes. The host must first revoke its own local ready-data record so reentrant preparation cannot return a false unchanged result. Invalidating content never authorizes destruction of the retained visible surface.
+
+Stale means the element/generation pair no longer identifies current installed content and has no effect. Busy means the call reentered protected installation/commit and cannot safely revoke authority before partial mutation. Busy is not queued success; the host must retain resources until a safe later boundary. Rekey preserves actual element and installed generation, so the same identity can invalidate content under its new key. Replacement/removal ends the old generation only after successful commit. Repeated invalidation of a still-live generation must revoke newly overlapping work each time, using a private authority revision rather than an idempotent per-key cache.
+
+Acceptance must cover stale-key reuse, same-key replacement, rekey followed by invalidation, repeated invalidation during renewed preparation, reentrant abort and busy invalidation without premature disposal.
+
+## Failure boundaries requiring final review
+
+Pre-install argument, marker, identity, generation, configuration, veto and deadline failures retain the surface and settle affected candidates abandoned/not-installed. The guarantee does not turn an unexpected exception after live installation begins into a rollback transaction.
+
+Current commit ordering applies state before writing history, catches history-write failure and schedules a retry. The synchronous-equivalence scope preserves that baseline unless a separate ordering change is approved. URL construction alone cannot prove that a future browser history write succeeds. The contract must not promise that every address failure precedes visual mutation. No timer, fallback or retry belonging to a cancelled/stale preparation may start; an existing successful synchronous retry tail remains part of its matched baseline. Final result reporting for address failure after visual commit still needs a concrete reviewed rule.
+
+For a caught mid-install exception, the proposed honest result is failed with stage commit, code commit-indeterminate, original cause, effects indeterminate and the last fully committed revision. It must not invent a successful commitId, navigate through fragment fallback, automatically retry or restore old geometry. Affected attempt and lifetime outcomes need an explicit indeterminate state rather than false installed, retired or not-installed claims. Their promises must settle without authorizing disposal of potentially live old or new resources. Candidates proven never inserted can still be abandoned/not-installed.
+
+The proposed affected-layer protection refuses further managed exposure until the host deliberately reconciles or rebuilds it. No automatic reload, user-visible recovery UI or generic resume-from-unknown-state API is selected. Recovery ownership and the exact indeterminate schema remain approval decisions. This protection is for caught commit-stage failures, not host cleanup errors after a known successful commit. Author callback errors reported outside PUDL's DOM call cannot all be intercepted; prohibited host side effects still require host diagnostics.
+
 ## Paired cross-engine capture plan
 
 Each engine uses paired fixtures from one unchanged candidate revision. Both use the same callback and prepared payload, initial arrangement, markup, assets, viewport/DPR, direction, chrome, opener, focus/selection and scroll. The control returns readiness synchronously; the async variant holds a promise. Retain a released synchronous reference for attribution when both candidate variants could share a renderer regression.
@@ -270,6 +290,22 @@ Staged operation configuration must remain disabled until all bundled exposure c
 The proposed development-only option developmentDiagnostics defaults false and accepts a boolean. When explicitly enabled, every refused legacy exposure call reports a stable unsupported-staged-legacy-call code, its known public legacy entry name, request/operation identities and available internal route metadata. This diagnostic changes neither refusal nor return semantics and inserts no visible UI. It does not derive caller identity by parsing Error.stack, function source or undocumented browser behavior. External file/line attribution is not guaranteed. Test suites must expose missed callers through this diagnostic before staged adoption reaches a user session.
 
 The coordinated adoption fixture must exercise document open/raise/close, terminal open/close, extension activation and the host's dock/raise/close routes through the new operation path. It must demonstrate explicit cancelled/superseded outcomes, no acceptance-as-completion assumption, and no legacy diagnostic in the exercised paths. A deliberately missed caller must produce the diagnostic and refuse before preparation or navigation. Production diagnostics remain host-owned; the development option is not a substitute for accessible feedback.
+
+The PUDL-owned migration inventory below is based on readable source at 54431da. Read-only metadata, copy/share functions and pre-initialization page/tab fallback retain their existing behavior. Once staged operation configuration is active, a missing result-capable adapter refuses rather than treating a staged request as a no-window navigation.
+
+| Adapter | Required migration | Existing acceptance to extend |
+|---|---|---|
+| Taskbar, stack, dock and switcher handlers | Submit distinct internal intents, preserving child resolution, toggle and peek semantics. Defer operation-owned popup/focus effects until the selected commit policy. | taskbar-stacks, taskbar-stack-edges, shared-docks, activation-room |
+| Taskbar destination activation | Replace acceptance based on Promise.allSettled fulfillment with an operation-result-aware bridge. An always-fulfilled cancelled or failed result is not completed activation. Preserve non-staged waitUntil behavior. | taskbar-pin-commands, taskbar-providers, window-open-result |
+| Applet request routing | Preserve existing instance/reuse/limit resolution, but correlate payload and candidate delivery with one operation. Acceptance cannot publish installed instance state or imply reveal completion. | applet-requests, window-prepare-readiness |
+| Applet delivery | A staged target must prepare the requested state before first reveal. Raising and then invoking arbitrary live instance.setState is insufficient. Payload transport through the same prepare callback and the result-bearing request adapter require a concrete contract. | applet-requests reuse/limit/setState and staged first-reveal/failure/cancel cases |
+| Window actions and context open | Await the applet/window operation outcome. Do not report opened on request acceptance or turn staged refusal into page fallback. | actions and window-prepare-readiness |
+| Menubar and window menu closures | Submit result-bearing menu/window intents, including the closures created inside windows. Closing a popup does not prove completion. | menubar-standard, menubar-application, menubar, window-prepare-readiness |
+| Capability checks | Distinguish predeclared configuration, released command readiness and staged result-adapter readiness. Do not infer any of them merely from object existence. | prepare-only startup/readiness fixtures |
+
+Applet request payload handling is a remaining consumer-interface decision. The generic live setState callback cannot silently become detached construction, and an unchanged answer cannot ignore a newly requested payload. The next proposal must carry desired state through the same preparation callback without adding another readiness hook, then acknowledge delivery only against the committed generation.
+
+For gesture entry, the smallest proposed policy gates before fronting, pointer capture or live preview. Synchronous readiness preserves the existing gesture. A wait cancels that gesture attempt without a failure announcement and never automatically replays it; a fresh gesture is needed. A distinct ordinary click activation may still complete if current, but cannot resurrect a cancelled drag. Held-pointer continuation would require a larger documented policy. This retry tradeoff is unapproved, and keyboard repeat must not create an unbounded stale queue.
 
 ## Remaining decisions and review gates
 
