@@ -6,7 +6,7 @@ This investigation draft scopes the asynchronous extension requested in issue #7
 
 The extension will use the existing `pudlWindows.prepare(context)` callback. It must cover post-startup address and Back/Forward restoration, raise, dock, tab selection, switching, rail peek and exposure after another window closes. It must also prepare content again after host disposal. The earlier proposal in PR #73 remains paused and does not supply this design's policy.
 
-The currently visible content and geometry must remain unchanged while preparation is pending or fails. The contract must account for focus, selection, scrolling, close vetoes, URL/history and completion signals, including another request arriving before the first one finishes. Startup remains under the host's startup hold.
+Under the supported staged DOM and stable-geometry contract, preparation leaves committed content and PUDL-owned geometry unchanged while it is pending or fails. Independent native input, environmental geometry changes and arbitrary host effects cannot be frozen by this hook. Acceptance of that boundary is a required consumer decision, because the original request for unchanged surface is broader. The contract also accounts for selection, scrolling, close vetoes, URL/history and completion signals, including another request arriving before the first finishes. Startup remains under the host's startup hold.
 
 No asynchronous runtime build starts until the transcript store has actually landed and the extension contract is agreed. The planned store date is not evidence of landing. Design investigation can proceed independently of that implementation dependency.
 
@@ -74,7 +74,7 @@ Close approval cannot survive arbitrary edits during the wait. The proposal runs
 
 ## Decisions still required
 
-The existing callback mutates the supplied actual element. Merely accepting a promise cannot make that safe for mounted content. The design must specify detached content staging, who installs it synchronously, which shell/content identities survive, how enhancement runs, and how cancelled or stale staged resources are disposed. Existing synchronous callbacks must retain their documented behavior.
+The existing callback mutates the actual element. Merely accepting a promise cannot make that safe for mounted content. The staged content boundary below therefore requires explicit consumer migration; existing non-staged callbacks retain their documented behavior.
 
 Exposure cannot use `shown()` unchanged because that predicate excludes partially visible floating windows. Candidate exposure must account for partial occlusion and peek dismissal without mutating the globals used by current visibility helpers.
 
@@ -88,7 +88,7 @@ The findings below establish the exposure and browser-input limits and compare s
 
 ## Exposure and input findings
 
-A candidate exposure evaluator needs copied arrangement, explicit stack and family order, dock selection, peek state, window metadata and content generations, plus captured environment measurements. It must produce candidate geometry and exposure without applying that geometry to the live surface. Existing helpers that read global stack, peek or room-rail state cannot safely evaluate a candidate unchanged.
+Exposure collection needs copied arrangement, explicit stack and family order, dock selection, peek state, window metadata and content generations, plus captured environment measurements. The selected conservative collector uses these inputs to prove narrow cases or select a broad target set. It does not calculate hypothetical geometry. Existing helpers that read global stack, peek or room-rail state cannot safely evaluate a different candidate unchanged.
 
 Potential exposure includes a positive body area gained by a partially occluded floating window, dock selection, rail opening or dismissal, and survivors uncovered by close, minimize or undock. A collapsed title or tab alone does not expose its body. New adoption still requires preparation even when its body is initially hidden.
 
@@ -128,9 +128,9 @@ Predeclared staged configuration adds a phase independent of reason, provisional
 
 Content invalidation must identify element plus generation, never key alone. It must cancel pending work without destroying the surface still retained on screen. Rekey, removal, replacement and callback replacement also invalidate affected attempts. Host disposal must be declared before hidden content is destroyed; visible content cannot be destroyed while a prior-surface guarantee is required.
 
-Resources registered to a pending attempt are released once when discarded. Successful installation transfers ownership to the installed generation. Replacement or removal releases old resources after the replacement commit. Registration after discard immediately releases that resource, so an abort-ignoring host cannot retain newly registered resources indefinitely. PUDL cannot reclaim resources the host never registers or prevent arbitrary later live-DOM mutation.
+If registered cleanup is selected, resources registered to a pending attempt are released once when discarded. Successful installation transfers ownership to the installed generation. Replacement or removal releases old resources after the replacement commit. Registration after discard immediately releases that resource. Host-owned cleanup remains an alternative pending an agreed installation/disposal notification contract. PUDL cannot reclaim unregistered resources or prevent arbitrary later live-DOM mutation.
 
-A correlated operation-result entry point is one candidate for preserving legacy void and boolean returns. Existing methods must not return a truthy promise where callers expect a boolean. A new entry point could provide operation identity, a terminal-result promise and cancellation while routing through the same internal command engine. This is a public-surface tradeoff requiring comparison with a smaller additive extension of existing commands. Existing open/replace result statuses also require compatibility review.
+A correlated operation-result entry point is recommended below. Compared with trailing completion options on every existing command, it avoids overload ambiguity and false synchronous-success meanings for boolean methods. Existing methods must not return a truthy promise where callers expect a boolean. Staged migration is explicit because the failure audit rules out transparent cancellation mapping into legacy open/replace statuses.
 
 Final synchronous close-veto checks may be needed after preparation because arrangement generation does not reveal an editor's dirty state. Repeated checks require consumer agreement; veto listeners must not perform irreversible disposal. Commands reentered during installation/apply/history need a defined queue boundary, and lifecycle listeners must observe committed state. Arbitrary custom-element or host side effects remain outside rollback guarantees.
 
@@ -142,7 +142,7 @@ Staged mode also needs a persistent accessible status surface outside candidate 
 
 ## Recommended shape for consumer review
 
-The lead recommends the following shape for review. These choices remain proposals until the compatibility checks and consumer decisions below are complete.
+The following shape is recommended for review. These choices remain proposals until the compatibility checks and consumer decisions below are complete.
 
 | Concern | Recommended contract | Cost or boundary |
 |---|---|---|
@@ -151,20 +151,24 @@ The lead recommends the following shape for review. These choices remain proposa
 | Preparation registration | Explicit staged mode extends the same prepare callback. Legacy registration retains the released synchronous adoption-only behavior. | Consumers migrate their content builder before using asynchronous mounted preparation. |
 | Staging | The actual window remains the identity object. A detached fragment supplies children for one explicit content marker inside the retained body. | Geometry-owned windows are supported. Content-sized replacement requires a later measurement contract. Consumers must agree to the markup and lifecycle migration. |
 | Retained content | An explicit unchanged result preserves a valid mounted generation. An explicit invalidation operation marks host data or disposal changes without deleting the retained surface. | Every collected target is consulted; readiness cannot be cached permanently by key. A host must cheaply identify an unchanged generation for broad collection to be practical. |
-| Command completion | One result-bearing command entry returns an operation identity and a terminal-result promise. Cancellation accepts an external signal. | Existing boolean and void signatures remain unchanged. The exact command vocabulary and legacy open/replace failure mapping require compatibility review. |
+| Command completion | One result-bearing command entry returns an operation identity and a terminal-result promise. Cancellation accepts an external signal. | Existing signatures remain unchanged, but staged mode restricts legacy exposure calls. Refusal/migration behavior and the exact argument table need consumer fixtures. |
 | Resource cleanup | Abort signals and host cleanup obligations are essential. A registered cleanup facility is optional until consumer resource needs establish its value. | Discarding a DOM fragment cannot reclaim arbitrary observers, object URLs or host work. The design must make that limitation explicit. |
 | Deadline | Staged configuration requires a finite positive total operation budget covering load and preparation. | No numeric default is selected. Duplicate requests do not extend the original deadline. |
 | Feedback | The host's persistent accessible status system is the preferred feedback owner; correlated operation events supply pending and terminal outcomes. | A failed delegated click must be demonstrated as announced without replacing content, changing window layout or stealing focus. An event alone does not prove that integration. |
 
 Conservative collection is acceptable only if the consumer can return unchanged cheaply for valid content. If a broad operation necessarily hydrates every retained window or causes material host side effects, the shared planner must be selected before implementation. A small target set cannot be obtained by ignoring uncertain survivors.
 
-Preparation that can alter intrinsic size, chrome metrics, parent/room attributes or policy invalidates the proof for a narrowed target set. The operation must widen before committing or use an agreed post-preparation measurement boundary. The contract must not rely on an assumed number of browser refits.
+Preparation that changes shell intrinsic size, chrome metrics, parent/room attributes or policy violates the minimum stable-geometry contract and must fail validation before installation. Widening covers uncertain exposure, not forbidden metadata changes. Supporting such changes later requires a separately agreed measurement contract. No post-preparation measurement boundary or assumed number of browser refits is selected here.
 
 The failure-consumer audit rules out mapping cancellation or supersession into legacy open/replace statuses. Existing taskbar examples throw for failed or blocked results, while other adapters treat a fulfilled result promise as completion regardless of its status. Private error codes cannot correct unaware consumers. Applet request acceptance and its immediate instance updates likewise do not prove that a reveal completed. Existing non-staged methods keep their return values and fallback behavior.
 
 Stage-enabled hosts and affected delegated, taskbar, action and applet adapters must use the result-bearing operation path for managed exposure. The recommended simple boundary refuses exposure-capable legacy calls in staged mode before invoking preparation, rather than discovering an asynchronous return after host work has started. Such refusal is a real unsupported-call failure and must never trigger fragment-navigation fallback. Metadata and ordering calls that cannot expose a body retain their existing behavior. This migration restriction requires consumer agreement; it is not transparent legacy compatibility.
 
 The operation engine must provide completed, vetoed, cancelled, superseded and failed terminal outcomes exactly once per caller. Every delegated UI and address route uses the same engine. Reentrant commands during the protected install/apply/history phase wait until that phase finishes; lifecycle listeners then act on committed state. Initial cancellation invokes no preparation; cancellation after commit cannot undo completion. Cancelling one duplicate subscriber does not cancel other subscribers. Shared preparation can continue until its last subscriber leaves, but distinct placement, focus or history intents never merge.
+
+Preparation receives an internal attempt signal, never a subscriber's signal directly. Installed resources have a separate lifetime. Caller abort after successful installation cannot dispose them, and host invalidation must retain resources supporting the current live surface until replacement/removal commits. Operation currency gates all late effects, including fragment fallback, address repair, diagnostics, accessible feedback, focus and resource transfer.
+
+Initialization is exempt from legacy-entry refusal. PUDL's initialization lifecycle selects startup phase and performs internal synchronous staged adoption; it does not call a refused public open method or infer phase from DOM readyState. Existing markup loading can remain asynchronous, but host preparation remains synchronous. A returned thenable is rejected and consumed without extending the host startup hold. Predeclared options survive API publication and do not imply that commands are callable early.
 
 Legacy closeAll retains its individually permitted closure behavior outside staged mode. The new execute closeAll is proposed as an explicitly atomic operation over a captured eligible set of unique families, with initial and final permission passes. Required removal families are excluded. Overlapping families receive no duplicate checks or close notifications. A new window does not silently join the pending set. A final veto or failed survivor preparation discards the entire proposal without disposing closing content. This new meaning and repeated veto checks require consumer agreement.
 
@@ -174,7 +178,7 @@ The proposed public command vocabulary covers open, replace, rekey, raise, selec
 
 The first consumer review must resolve the content-container and content-size contract, whether native input and environmental geometry limits are acceptable, and whether conservative preparation is affordable with the host's transcript store. It must also select the total deadline, feedback integration, generation invalidation and close-veto migration rules. None of those limits is approved by recording it here.
 
-Before that handoff, source review must verify the proposed legacy-result mapping and list the exact supported command vocabulary. It must also identify a content boundary that retains shell controls and accommodates current host markup without guessing that all content lives in `.win-body`. The lead owns this document; the implementation engineer reviews layout/content boundaries, and verification reviews compatibility and acceptance coverage. Both tasks remain design-only.
+The source review rules out legacy-result mapping and recommends the explicit content marker and refusal/migration boundary above. The exact command argument table, operation-event schema and installed-generation lifecycle remain contract gaps for the next revision. This draft is suitable for review of the consumer tradeoffs; it is not an approved implementation contract.
 
 The acceptance plan uses one unchanged revision across Chromium, Firefox and WebKit. Tests observe the surface while promises are held, after failure/cancellation and after success. Each case asserts the relevant content/node identities, rectangles, selection, scroll, focus, history and terminal-result count.
 
@@ -186,9 +190,9 @@ The acceptance plan uses one unchanged revision across Chromium, Firefox and Web
 | Pending, failure and successful installation | Pending/failure preserves retained children and operation-owned geometry. Success replaces only agreed children, retains shell/control identity and emits lifecycle notifications after committed state. |
 | Cancellation, timeout and supersession | Reverse completion, never-settling and abort-ignoring work settles callers once, releases busy state and causes no stale DOM, history, focus or failure feedback. |
 | Duplicate cancellation | One caller can abort while another succeeds. Different placement, focus and history intents do not merge. |
-| Generations and resources | Host invalidation, callback replacement, rekey/removal and late acquisition invalidate or clean up the appropriate attempt. Valid unchanged editor content retains identity. |
+| Generations and resources | Host invalidation, callback replacement, rekey/removal and late acquisition invalidate or clean up the appropriate attempt. Valid unchanged editor content retains identity. Caller abort after commit and invalidation cannot dispose retained installed resources. |
 | Closing | Final edit veto, overlapping families and permission-listener reentrancy cause no partial disposal. Legacy closeAll and staged atomic closeAll each retain their documented meaning. |
-| Address and fallback | Ordinary fragment-load failure retains href fallback. Preparation failure and unsupported staged calls never navigate. Only the current failed traversal repairs owned fields; refusal is reported without layout application. |
+| Address and fallback | Only current eligible opener operations retain ordinary fragment-load href fallback. Late load failure after cancellation cannot navigate. Preparation failure and unsupported staged calls never navigate. Only the current failed traversal repairs owned fields; refusal is reported without layout application. |
 | Feedback | One current failure/timeout is announced accessibly in a persistent surface. Stale completion and cancellation clear only their own pending state and preserve unrelated messages. |
 | Native input and environment | Newer user focus wins over deferred programmatic focus. Resize/policy changes invalidate stale proposals without restoring old browser geometry or extending the operation deadline. |
 
