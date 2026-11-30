@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Window preparation fixture</title>
+<link rel="stylesheet" href="../../dist/pudl.css"><link rel="stylesheet" href="../../dist/pudl-windows.css">
+<script>
+window.preparations=[];window.insertions=[];window.arrivals=[];window.placements=[];window.failures=[];
+window.hostPrepare=function(context){
+  preparations.push({key:context.key,reason:context.reason,connected:context.window.isConnected});
+  if(context.key==='home'&&new URLSearchParams(location.search).has('initial-failure'))throw new Error('Invented initial failure');
+  context.window.querySelector('.win-body').textContent='Prepared '+context.key;
+  context.window.setAttribute('data-prepared','true');
+};
+window.predeclared=window.pudlWindows={prepare:window.hostPrepare};
+document.addEventListener('pudl:window-place',function(e){placements.push(e.detail.key);},true);
+document.addEventListener('pudl:window-open',function(e){arrivals.push({key:e.target.dataset.win,prepared:e.target.dataset.prepared==='true'});});
+document.addEventListener('pudl:window-prepare-error',function(e){failures.push({key:e.detail.key,reason:e.detail.reason,stage:e.detail.error.stage,addressError:!!e.detail.addressError,address:location.search});});
+</script><script src="../../dist/pudl-windows.js" defer></script></head><body>
+<a id="open-alpha" data-win-open="alpha" href="?open=alpha">Open alpha</a>
+<div class="win-host" style="height:600px"><div class="win-layer" data-win-layer data-win-src="#source-{key}" data-win-default="home,spare">
+<section class="win" data-win="home"><header class="win-head"><h2 class="win-title">Home</h2></header><div class="win-body">Authored home</div></section>
+<section class="win" data-win="spare"><header class="win-head"><h2 class="win-title">Spare</h2></header><div class="win-body">Authored spare</div></section>
+</div></div>
+<template id="source-alpha"><section class="win" data-win="alpha"><header class="win-head"><h2 class="win-title">Alpha</h2><a data-win-action="minimize" href="?" aria-label="Minimize">Minimize</a></header><div class="win-body">Unprepared alpha</div></section></template>
+<template id="source-beta"><section class="win" data-win="beta"><header class="win-head"><h2 class="win-title">Beta</h2></header><div class="win-body">Unprepared beta</div></section></template>
+<script>
+const layer=document.querySelector('[data-win-layer]'),insert=layer.insertBefore;
+layer.insertBefore=function(node,before){if(node.matches&&node.matches('.win'))insertions.push({key:node.dataset.win,prepared:node.dataset.prepared==='true',connected:node.isConnected,text:node.querySelector('.win-body').textContent});return insert.call(this,node,before);};
+</script></body></html>

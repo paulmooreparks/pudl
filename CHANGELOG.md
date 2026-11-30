@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.114.0 (2026-11-30)
+
+- Hosts can synchronously populate newly opened windows through `pudlWindows.prepare` before PUDL registers or attaches them. The hook covers direct window links and saved-placement address/Back restoration as well as script opening, replacement and revival. Preparation exceptions and unsupported thenables fail without showing the new target.
+- Restoration prepares all targets before applying the arrangement. A preparation failure retains the complete prior surface and geometry. Successful restoration now emits window-open after the whole arrangement commits; listener commands persist, and removed targets are not re-adopted or announced later.
+- Link decoration waits for a missing window to revive when a nested close listener leaves its key in the current arrangement.
+- Menus, applet requests and action requests check callable window capabilities when the host predeclares preparation before window initialization. Existing page and tab fallbacks remain available until those capabilities exist.
+
+Projects should replace the complete matching distribution. Register preparation before loading the window script when initial restoration needs it, and review restore lifecycle listeners for the new post-commit notification order. Existing-mounted reveal preparation and asynchronous work are outside this synchronous step. See [window preparation](docs/WINDOW-PREPARATION.md) for error, identity, address repair and startup limits. Launcher focus, pointer activation and the one-pixel dock fix remain unchanged; native-platform behavior still requires downstream verification.
+
 ## 0.113.1 (2026-11-30)
 
 - Shared dock labels fold when the tab list overflows by even one pixel, before the existing scrolling fallback.

@@ -310,7 +310,8 @@
     if (!h) throw new Error((source.applet || 'this applet') + ' does not handle ' + verb);
     req = Object.assign({}, req);
     if (!req.kind && h.kinds && h.kinds.length) req.kind = h.kinds[0];
-    if (window.pudlWindows && document.querySelector('[data-win-layer]')) {
+    var windows = window.pudlWindows;
+    if (windows && typeof windows.state === 'function' && typeof windows.open === 'function' && typeof windows.raise === 'function' && window.pudlApplets && typeof window.pudlApplets.request === 'function' && document.querySelector('[data-win-layer]')) {
       if (!window.pudlApplets.request(verb, req, null)) throw new Error('nothing on this page opens it');
       return { opened: true, view: 'window' };
     }
