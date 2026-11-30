@@ -10,7 +10,9 @@ This repository is PUDL's web implementation. The language itself, its rules, to
 
 The web implementation is a stylesheet, a small theme script and a font, with optional scripts for menus, floating windows, applets and regions. It needs no framework, and a project has nothing to build: it copies `dist/` or loads it from a CDN, and carries its own copy.
 
-## Release 0.113.1
+## Release 0.114.0
+
+[PUDL 0.114.0](https://github.com/paulmooreparks/pudl/releases/tag/v0.114.0) adds synchronous host preparation before new window adoption, including direct links and saved-placement address/Back restoration. Predeclare `pudlWindows.prepare` before loading the window script when restoration needs content from memory. Restore preparation failure keeps the complete prior surface and geometry. Successful restore now notifies window-open after the full arrangement commits, so consumers should review lifecycle listeners against the [preparation contract](docs/WINDOW-PREPARATION.md). Asynchronous preparation and already-mounted reveal are outside this first step.
 
 [PUDL 0.113.1](https://github.com/paulmooreparks/pudl/releases/tag/v0.113.1) corrects shared dock folding at the one-pixel overflow boundary. Dock strips keep glyphs, counts, state marks and controls available before falling back to the existing More menu and scrolling. The launcher opens with focus on the first enabled visible application action, and typing there starts filtering. Explicit search focus and no-focus options remain available; standalone Start keeps its search default. See [shared docks](docs/SHARED-DOCKS.md) and [launcher integration](docs/LAUNCHER.md).
 
@@ -18,7 +20,7 @@ Back and Forward preserve pages without regions instead of reloading them. The o
 
 Projects should replace the complete matching distribution and account for the launcher's default application-list focus. Hosts that require query focus can request `focus: 'search'`. Firefox issues [43](https://github.com/paulmooreparks/pudl/issues/43) and [44](https://github.com/paulmooreparks/pudl/issues/44), and request-reset issue [50](https://github.com/paulmooreparks/pudl/issues/50), are closed. The historical Firefox adoption restriction does not apply to 0.113.1. Native composition is supported in the query field; installed-host behavior remains subject to downstream verification.
 
-The earlier [0.112.2 release](https://github.com/paulmooreparks/pudl/releases/tag/v0.112.2) preserves the first native click when automatic docks make room and activates the pressed window on release or cancellation even without a click. It also corrects draft access for release attestation. Version 0.112.1 remains unpublished with its original tag and draft assets. Earlier capability and native-host qualifications remain documented in the linked guides. The examples below identify the matching 0.113.1 distribution and expected SHA384 values.
+The earlier [0.112.2 release](https://github.com/paulmooreparks/pudl/releases/tag/v0.112.2) preserves the first native click when automatic docks make room and activates the pressed window on release or cancellation even without a click. It also corrects draft access for release attestation. Version 0.112.1 remains unpublished with its original tag and draft assets. Earlier capability and native-host qualifications remain documented in the linked guides. The examples below identify the matching 0.114.0 distribution and expected SHA384 values.
 
 ## See it
 
@@ -75,21 +77,21 @@ Text is set in Inter, and a page downloads a font only for the characters it sho
 For a prototype, a demo or a documentation page, you can load a release from jsDelivr instead of copying it. jsDelivr serves each file straight from this repository's release tags, and the fonts come along because `pudl.css` finds them relative to its own address.
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-theme.js"
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-theme.js"
         integrity="sha384-H2i43pyNAD4YdBpGuJ2JvyIL1BBucyyyCLq0xZKYfgMYElFWlsOwgb64xtWPbiOT"
         crossorigin="anonymous"></script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl.css"
-      integrity="sha384-WpE4FP2v1q5aV45nKKqQthCmJ3tlPJapgvJW+W5QN0wZgRS5/h4UvDEPVcm4aS2o"
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl.css"
+      integrity="sha384-B4Gr4T4+VGLN0XeIICPpaZQ29X//SZXqQkVuElRKqenT5Cy9KLj//lGcTjy8Hel1"
       crossorigin="anonymous">
 ```
 
 The same two files minified, which every file below has too, with its own hash:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/min/pudl-theme.js"
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/min/pudl-theme.js"
         integrity="sha384-VM8Pjx2IaTjtGr0HKMI4HO4Y/A79OzXD6nMsjPpSHGW+wzsV6g9pXvuA81gTeJvg"
         crossorigin="anonymous"></script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/min/pudl.css"
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/min/pudl.css"
       integrity="sha384-VwMGtWhOoi02/8CEKaXJIXikWifCXeo/lpGiDd9LA6UO6GC/y9pmT0E+gyG29WpE"
       crossorigin="anonymous">
 ```
@@ -97,7 +99,7 @@ The same two files minified, which every file below has too, with its own hash:
 With the menu script as well:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-menu.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-menu.js" defer
         integrity="sha384-vCEaSVbsA8kcqLdSaPsBuCR95RDdJu28lZ1ESfPMsU9yTNGCMCMl23yM+KNpFgPL"
         crossorigin="anonymous"></script>
 ```
@@ -105,26 +107,26 @@ With the menu script as well:
 With floating windows as well:
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-windows.css"
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-windows.css"
       integrity="sha384-0Qjoia4cMiXU981uwFOWkGQcU/+keABIrHKqtIWLJ3NzufVp8b6uJ1LJdDXnoVfF"
       crossorigin="anonymous">
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-windows.js" defer
-        integrity="sha384-MKjUsO8W9Uik89k0oj5TTCJt2J5IPORQh2bC5/ItbsoFRdq4l4QHqadWKU9X+F56"
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-windows.js" defer
+        integrity="sha384-NBZVwxBvAU6TVhNguU6q+B/OpNqS82PuMfRMjPy8MQCnu2YmJqPP03jxONTTGzWI"
         crossorigin="anonymous"></script>
 ```
 
 With applets as well, loaded after the windows script:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-applets.js" defer
-        integrity="sha384-1Q3ZlCi53MnCzxEQSmOl+br4Su1/y6EbKdHe5cjKqjbAJVaG2THiXIlj06a1tkCE"
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-applets.js" defer
+        integrity="sha384-hEfxEssm4PwKAHzYcjAU9vwdI7/EmbtIqM8rfKE10pTeGlPPlyF4FZ4St1pdCm6J"
         crossorigin="anonymous"></script>
 ```
 
 With regions as well:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-regions.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-regions.js" defer
         integrity="sha384-OBqdkqqcapmWS+mFhJtK+HAWCKN2Kew8ECh7SgQvCNzDtRVuU+n9S7bwUaN6hhRx"
         crossorigin="anonymous"></script>
 ```
@@ -132,7 +134,7 @@ With regions as well:
 With the sidebar divider as well:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-md.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-md.js" defer
         integrity="sha384-jamPVQrJp/2mdK/kT+uxV7t/tuGbxqM6iSiHWIufD3ThbQav5voF4+yQYkJO1JvH"
         crossorigin="anonymous"></script>
 ```
@@ -140,7 +142,7 @@ With the sidebar divider as well:
 With the dialog command buttons for older browsers as well:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-dialog.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-dialog.js" defer
         integrity="sha384-y6OVEqloeiuoq/CJI9zVt9Ett5PcmJ99I6r0HOapFySWJF6MQy2KvaRVKhmqKkbX"
         crossorigin="anonymous"></script>
 ```
@@ -148,7 +150,7 @@ With the dialog command buttons for older browsers as well:
 With toasts as well:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-toast.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-toast.js" defer
         integrity="sha384-gZPDxaC28xc/A8VWmap//XbZmvsnv2/5F/YcFMHs8bSveYBGR+YFXQAmb2jdA/lE"
         crossorigin="anonymous"></script>
 ```
@@ -156,10 +158,10 @@ With toasts as well:
 With tabs within a page and tooltips as well:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-tabs.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-tabs.js" defer
         integrity="sha384-lpU1GEZwaB/Cn15ifE7UQKboo/KI/uZxaTYAiGZJm5C6BzeSiAVZ9zEc63gTcLX4"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-tooltip.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-tooltip.js" defer
         integrity="sha384-QtixcYJZEsylPIgZUPLc4mLMsQigDcDaCspst5dldB347BxzUFuAw2r+XMMOx7GK"
         crossorigin="anonymous"></script>
 ```
@@ -167,37 +169,37 @@ With tabs within a page and tooltips as well:
 With trees and grids as well, highlight.js coloured by PUDL's syntax tokens, and code blocks that copy and download:
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-hljs.css"
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-hljs.css"
       integrity="sha384-fo4XfkospG0ZjwQuB+cvRKuwdy3TtGciaUXVrI2ESl7MsuuiU41IDoTNtr3i/Cyj"
       crossorigin="anonymous">
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-code.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-code.js" defer
         integrity="sha384-heU50LuXLJED9bJplMWaLZOW9GHftLes4IYFTS2U5SH51T+H/FpOY6DdfMEHkCdF"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-toolbar.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-toolbar.js" defer
         integrity="sha384-cnUeBTjswDz8IJiVKDjrHJb0+s3dlvHViLp2UmiPnmr1zMq2ACOGDZ8MaWcXHlXt"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-split.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-split.js" defer
         integrity="sha384-zuQtI0WEA8fsyJlTkkYLr0m8kvhJrTRbkKmPDMIxWtNyFH4Bju69Ap3zxvCnlOVz"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-menubar.js" defer
-        integrity="sha384-Stv352WcRTK5rMQ+R+hW2P5UXgq/j217rcvGmueA7eMCWQzGESaZEPAfgkVv+ukc"
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-menubar.js" defer
+        integrity="sha384-4EhNXpdiKMemRK/M29cuYmo87EQcekfN5kTNBglLHqo5pyH74gL7bk6IUJSau1Q9"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-disclose.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-disclose.js" defer
         integrity="sha384-DcuzeBBcA6OXHwa9frM4JcMAMdSnx93wnJvYxQG7obBLhTnJp2JggyPAojTQDcA5"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-zoom.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-zoom.js" defer
         integrity="sha384-EK4o0qUtpcc/QVLUXl5Vzu1ejhaax+H9CMs66UexasF7MqteFG5fSVek6jdV88YT"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-rows.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-rows.js" defer
         integrity="sha384-st3TkNtIIRXU2hzNWDhfXEuB5M1L6afgZF7W9eDr4FJD2Qal7itGSv5EioRa9KU+"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-tree.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-tree.js" defer
         integrity="sha384-vVY7mfv3iscCFboK+O9LwoL+dHyyQSxlkAnHzMA4YHCd/Y6DAgLS43q6e6zdMePJ"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-reorder.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-reorder.js" defer
         integrity="sha384-cV/yWwgZp3JJMNPJtrzMXUO0h4KcTWMvwvLYttA9lT0WD/UFpj9XXoNhf5Z592zI"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.113.1/dist/pudl-grid.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.114.0/dist/pudl-grid.js" defer
         integrity="sha384-vrZRtYlMiXz5ku8IWZAQoUD9njds6obk8PTszhPGqQobfCbdY6oBTx8Da/AEcmoK"
         crossorigin="anonymous"></script>
 ```
@@ -1261,7 +1263,7 @@ The server writes the placement from the URL into `data-win-mode` and the four `
 
 A window is a `<section>`, because it is a dialog and ARIA allows `role="dialog"` on a section but not on an `<article>`, which earlier versions of this README used. An `<article>` window still works, and assistive technology still hears a dialog, but a checker such as axe reports the role as not allowed. The content inside a window may of course be an article.
 
-Scripts inside a fetched window do not run. A project wires up a window's content by listening for `pudl:window-open`, which fires on each window as it arrives. `pudl:window-place` fires on the layer before a window opens with no placement in the URL, and a listener may set `event.detail.placement` to `{mode, x, y, w, h}`, from saved state for example. `pudl:windows-change` fires on the layer after every change with the whole state, for a project that wants to remember placements. PUDL keeps no state of its own beyond the URL.
+Scripts inside a fetched window do not run. A project can wire up attached content through `pudl:window-open`. Restoration emits that event only after the full restored arrangement commits in 0.114.0; listener commands then act on the committed state. Content that must be built before attachment uses the synchronous [window preparation hook](docs/WINDOW-PREPARATION.md). `pudl:window-place` fires on the layer before a window opens with no placement in the URL, and a listener may set `event.detail.placement` to `{mode, x, y, w, h}`, from saved state for example. `pudl:windows-change` fires on the layer after every change with the whole state, for a project that wants to remember placements. PUDL keeps no state of its own beyond the URL.
 
 With a title bar focused, the arrow keys move the window, Shift with the arrow keys resizes it, and Enter maximises or restores it. Double-clicking the title bar also maximises or restores it, and dragging it against the left, right or top edge of the layer snaps it to that half or maximises it.
 
@@ -1428,6 +1430,8 @@ A window may carry a **detail** beside its title, a second part saying where the
 A window may carry a **picture** in place of its glyph (0.96.3): `data-win-icon="/applets/notes/icon.svg"` on the window, the address of an image such as an applet's own icon. PUDL draws it at 16px as `img.win-item-icon` wherever it draws the window's mark: the taskbar button, the dock tab and icon rail, a stack's rows, the switcher's rows and the menu bar's Window list. The glyph, or the default mark, stands in until the picture has loaded and takes over again if it fails, so a window is never left unmarked, and an address that failed once is not asked for again. Setting, changing or removing the attribute is followed at once, without replacing the button or taking focus from it, so a window whose content changes gives its new picture the same way it gives a new title with `retitle`. A taskbar stack keeps its group glyph. `pudlWindows.iconOf(key)` gives the address a host should draw in a list of its own, or `''` for a window with no picture or a failed one.
 
 **Switching windows (0.62.0).** `state().recent` lists the open windows in the order they were last in front, the front one first. A layer marked `data-win-switcher` takes Ctrl+Tab, the key every desktop gives for the window a person was in a moment ago: a quick press flips between the two windows used last; with Ctrl held, each Tab picks the next in the order, Ctrl+Shift+Tab the previous, the arrow keys move the pick, and a list of the windows shows after about 120ms, a menu panel placed as a palette with each window's glyph, title and detail; letting go of Ctrl or pressing Enter brings the pick to the front, restoring it if minimised; Escape, a lost window focus or a press outside the list let go. Docked windows are left out and a focused docked window does not count as the front. The keys are taken on the window in the capture phase, so a text field or an editor never sees them, and a modal dialog keeps them. Ctrl+PageDown and Ctrl+PageUp, where a host has them, are untouched. In a browser the browser keeps Ctrl+Tab, so the attribute is for a desktop shell. `pudlWindows.switcherKeys()` gives the two keys and `pudlMenubar.shortcuts()` lists them; `data-win-text-switcher`, `-switch-last` and `-switch-back` give their words. Each does exactly what the matching link or button does, the URL and history included, so a project never needs to click PUDL's own buttons from script. `retitle` changes a window's title, as a preview does when it shows another file, and the title bar's spoken name, the dock tab, the list row and the menu bar follow.
+
+**Preparing content before adoption (0.114.0).** A host rebuilding a closed window from data already in memory can supply `window.pudlWindows = { prepare: function (context) { /* populate context.window */ } }` before loading the window script. PUDL preserves that object and invokes the current callback before registering or attaching each newly adopted window, including direct links and Back/address restoration with saved placement. The callback receives `{ key, window, reason }`; it must complete synchronously and leave identity and attachment unchanged. A throw or thenable return fails preparation without showing the target and emits `pudl:window-prepare-error`. Already-mounted reveal and in-place updates are outside this first step, and authored markup already attached by the parser still needs the host's startup hold. The [complete preparation contract](docs/WINDOW-PREPARATION.md) defines coverage, failure results and the future asynchronous extension boundary.
 
 `rekey(oldKey, key, push)` gives an open window a new key and keeps everything else: its element, placement, place in the stack, focus and running content. It is for a window that stays while what it shows changes, such as a reader turning to another story, where `replace(oldKey, key)` opens a new window in place of the old one and loses all of that. The change is a new history entry unless `push` is `false`, and `pudl:window-rekey` fires on the window with both keys. It returns `false`, changing nothing, onto a key that is open or loading, and re-keying to the window's own key brings it forward.
 

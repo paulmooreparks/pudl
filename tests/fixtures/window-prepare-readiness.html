@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Window preparation readiness</title>
+  <link rel="stylesheet" href="../../dist/pudl.css">
+  <link rel="stylesheet" href="../../dist/pudl-windows.css">
+  <script>window.pudlWindows = { prepare: function (context) { context.window.setAttribute('data-prepared', context.reason); } }; window.predeclaredWindows = window.pudlWindows;</script>
+  <script src="../../dist/pudl-menu.js" defer></script>
+  <script src="../../dist/pudl-applets.js" defer></script>
+  <script src="../../dist/pudl-actions.js" defer></script>
+  <script src="../../dist/pudl-menubar.js" defer></script>
+  <style>.win-host { height: 600px; }</style>
+</head>
+<body>
+  <nav class="menubar" data-menubar aria-label="Readiness">
+    <ul data-menubar-source hidden>
+      <li>Example<ul><li><a href="#home">Home</a></li></ul></li>
+      <li data-menubar-if="windows">Window<ul><li>Windows</li></ul></li>
+    </ul>
+  </nav>
+  <div class="win-host"><div class="win-layer" data-win-layer data-win-src="#tpl-{key}"></div></div>
+  <template id="tpl-reader"><section class="win" data-win="reader"><header class="win-head"><h2 class="win-title">Reader</h2></header><div class="win-body"><div data-applet="reader"></div></div></section></template>
+</body>
+</html>

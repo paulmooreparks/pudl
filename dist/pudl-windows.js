@@ -67,6 +67,9 @@
    host-supplied address without changing the workspace. */
 (function () {
   'use strict';
+  var hostAPI = window.pudlWindows || {};
+  var preparationErrors = new WeakSet();
+  var preparationDetails = new WeakMap();
   /* Queued frames and resize deliveries report to pudl-settle.js when the
      page loaded it first, so pudlSettled() knows when this script has
      finished (docs/SETTLED.md). Without it these are the browser's own. */
@@ -1957,7 +1960,7 @@
      window parameters at all, so the page's plain address stays plain, and
      a state with no windows open is written as an empty open=, since no
      parameters would bring the defaults back. */
-  function urlFor(st, rename) {
+  function urlFor(st, rename, keepScoped) {
     /* The page's own parameters are kept exactly as written, so that a
        readable ?path=/notes stays readable rather than becoming %2F. A
        window-scoped parameter goes with its window: it is dropped when the
@@ -1969,7 +1972,7 @@
       try { k = decodeURIComponent(k.replace(/\+/g, ' ')); } catch (e) { /* leave as is */ }
       if (k === 'open' || k === 'top' || k === 'min' || k === 'grid' || k === 'tb.order' || k === 'z.order' || k.indexOf('p.') === 0 || (/^d\.(left|right|top|bottom)$/.test(k) && sharedEdge(k.slice(2))) || (/^ds\.(left|right|top|bottom)$/.test(k) && splitEdge(k.slice(3)))) return;
       var owner = scopedOwner(k);
-      if (owner) {
+      if (owner && !keepScoped) {
         if (rename && owner.key === rename.from) { parts.push(owner.prefix + '.' + rename.to + seg.slice(raw.length)); return; }
         if (st.open.indexOf(owner.key) < 0) return;
       }
@@ -2692,10 +2695,10 @@
       delete reviving[key];
       if (wins[key] || state.open.indexOf(key) < 0) return;
       el.setAttribute('data-win-restoring', '');
-      adopt(el);
+      adopt(el, 'revive');
       announceOpen(el);
       apply(state);
-    }, function (err) {
+    }).catch(function (err) {
       delete reviving[key];
       if (window.console) console.warn('pudl-windows:', err.message);
       if (state.open.indexOf(key) >= 0 && !wins[key]) commit(closed(state, key), false);
@@ -2799,6 +2802,7 @@
   function updateLinks() {
     state.open.forEach(function (k) {
       var el = wins[k];
+      if (!el) return; // Revival decorates the replacement when it arrives.
       var mn = el.querySelector('[data-win-action="minimize"]');
       setHref(mn, urlFor(minimizeToggled(state, k)));
       if (mn) {
@@ -3334,8 +3338,38 @@
     catch (err) { return false; }
   }
 
-  function adopt(el) {
+  function reportPreparation(error) {
+    layer.dispatchEvent(new CustomEvent('pudl:window-prepare-error', { bubbles: true, detail: preparationDetails.get(error) }));
+  }
+
+  function prepareWindow(el, reason, deferredReport) {
+    var key = el.getAttribute('data-win'), parent = el.parentNode, connected = el.isConnected;
+    var context = { key: key, window: el, reason: reason };
+    try {
+      var prepare = hostAPI.prepare;
+      if (prepare == null) return;
+      if (typeof prepare !== 'function') throw new TypeError('pudlWindows.prepare must be a function');
+      var result = prepare(context);
+      if (result != null && (typeof result === 'object' || typeof result === 'function') && typeof result.then === 'function') {
+        Promise.resolve(result).catch(function () {});
+        throw new TypeError('Asynchronous window preparation is not supported');
+      }
+      if (context.key !== key || context.window !== el || el.getAttribute('data-win') !== key ||
+          el.parentNode !== parent || el.isConnected !== connected) throw new Error('Window preparation changed identity or attachment');
+    } catch (cause) {
+      var error = new Error('Window preparation failed for ' + key);
+      error.stage = 'prepare'; error.cause = cause;
+      preparationErrors.add(error);
+      preparationDetails.set(error, { key: key, window: el, reason: reason, error: error });
+      if (el.isConnected) el.remove();
+      if (!deferredReport) reportPreparation(error);
+      throw error;
+    }
+  }
+
+  function adopt(el, reason, prepared) {
     var key = el.getAttribute('data-win');
+    if (!prepared) prepareWindow(el, reason);
     wins[key] = el;
     destinationOf(key);
     if (contentSized(key) && el.getAttribute('data-win-narrow') === 'maximized') console.warn('pudl-windows: data-win-narrow is ignored on content-sized window ' + key);
@@ -4063,7 +4097,7 @@
       /* Popup dismissal may restore DOM focus while the requested window loads.
          Only an intervening window selection should preserve the previous top. */
       var keepTop = state.top !== askedTop || windowChoice !== askedChoice, take = !keepTop && focusUnmoved(asked);
-      adopt(el);
+      adopt(el, 'open');
       var st = copy(state);
       st.open.push(key);
       var opener = host && wins[host] ? host : null;
@@ -4082,7 +4116,7 @@
       /* The window could not be built, so fall back on the item's own page,
          which is where the link pointed all along. */
       if (window.console) console.warn('pudl-windows:', err.message);
-      if (from && from.href) { try { location.href = from.href; } catch (_) { /* The failed result still reaches the host. */ } }
+      if (!preparationErrors.has(err) && from && from.href) { try { location.href = from.href; } catch (_) { /* The failed result still reaches the host. */ } }
       return openResult(key, 'failed', err);
     });
   }
@@ -4110,7 +4144,7 @@
       /* Judged before the old window closes, since closing it would drop
          focus to the page if focus was inside it. */
       var take = focusUnmoved(asked);
-      adopt(el);
+      adopt(el, 'replace');
       var st = copy(state);
       if (!wins[oldKey] || st.open.indexOf(oldKey) < 0) {
         st.open.push(key);
@@ -4134,7 +4168,7 @@
     }).catch(function (err) {
       delete pending[key];
       if (window.console) console.warn('pudl-windows:', err.message);
-      if (from && from.href) { try { location.href = from.href; } catch (_) { /* The failed result still reaches the host. */ } }
+      if (!preparationErrors.has(err) && from && from.href) { try { location.href = from.href; } catch (_) { /* The failed result still reaches the host. */ } }
       return openResult(key, 'failed', err);
     });
   }
@@ -4254,31 +4288,42 @@
 
   /* Brings the page in line with a URL, after Back or Forward or at start.
      An address that names no windows opens the page's default windows. */
-  function sync(push) {
+  function sync(push, excluded) {
     var serial = ++restoreSerial;
     syncing++;
+    var finished = false;
+    function finishSync() { if (!finished) { finished = true; syncing--; } }
     var named = readURL();
-    Object.keys(wins).forEach(function (key) { wins[key].setAttribute('data-win-restoring', ''); });
     var st = named || { open: defaults.slice(), top: null, min: {}, place: {} };
     required.forEach(function (k) { if (st.open.indexOf(k) < 0) st.open.unshift(k); });
-    dockPeek = {};
+    if (excluded) excluded.forEach(function (k) { st = closed(st, k); });
     var missing = st.open.filter(function (k) { return !wins[k]; });
     var loaded = {};
     return Promise.all(missing.map(function (k) {
-      return load(k).then(function (el) { if (serial !== restoreSerial) return null; loaded[k] = el; el.setAttribute('data-win-restoring', ''); adopt(el); announceOpen(el); return null; },
+      return load(k).then(function (el) { if (serial !== restoreSerial) return null; loaded[k] = el; return null; }).catch(
                           function (err) {
                             if (window.console) console.warn('pudl-windows:', err.message);
                             return k;
                           });
     })).then(function (failed) {
-      syncing--;
-      if (serial !== restoreSerial) return;
+      if (serial !== restoreSerial) { finishSync(); return { status: 'superseded' }; }
       failed.forEach(function (k) { if (k) st = closed(st, k); });
-      /* A change made meanwhile from the arrangement before this one, such
-         as one a listener on pudl:window-open makes, takes out the windows
-         just loaded; they are put back, since this arrangement names them
-         (0.80.0). */
-      st.open.forEach(function (k) { if (!wins[k] && loaded[k]) adopt(loaded[k]); });
+      var staged = st.open.filter(function (k) { return !wins[k] && loaded[k]; });
+      try {
+        staged.forEach(function (k) { prepareWindow(loaded[k], 'restore', true); });
+      } catch (err) {
+        finishSync();
+        /* Repair only the address, preserving host fields and history data.
+           Applying state here would move the surface this failure retains. */
+        try { history.replaceState(history.state, '', urlFor(state, null, true)); }
+        catch (addressError) { preparationDetails.get(err).addressError = addressError; }
+        reportPreparation(err);
+        return { status: 'failed', error: err };
+      }
+      if (serial !== restoreSerial) { finishSync(); return { status: 'superseded' }; }
+      Object.keys(wins).forEach(function (key) { wins[key].setAttribute('data-win-restoring', ''); });
+      dockPeek = {};
+      staged.forEach(function (k) { loaded[k].setAttribute('data-win-restoring', ''); adopt(loaded[k], 'restore', true); });
       st.open.filter(function (k) { return !wins[k]; }).forEach(function (k) { st = closed(st, k); });
       /* A placement the address gives keeps its size, which the address
          has already checked, and is only brought back inside the layer; a
@@ -4291,8 +4336,13 @@
       if (!st.top) st.top = (named && Array.isArray(named.zOrder) ? stackOf(st).filter(function (k) { return !isHidden(st, k); }) : st.open.filter(function (k) { return !st.min[k]; })).pop() || null;
       normalizeDocks(st);
       if (!named && defaults.length) bare = windowParams(st).join('&');
+      finishSync();
       commit(st, push);
-    });
+      /* Listener commands act on the committed restore, rather than causing
+         a second adoption from the arrangement that preceded it. */
+      staged.forEach(function (k) { if (wins[k] === loaded[k] && loaded[k].isConnected) announceOpen(loaded[k]); });
+      return { status: 'restored' };
+    }).finally(finishSync);
   }
 
   /* === Dragging, resizing and snapping =================================== */
@@ -6034,8 +6084,14 @@
     inner.setAttribute('aria-hidden', 'true');
     layer.appendChild(inner);
 
+    var initialFailures = [];
     layer.querySelectorAll(':scope > .win[data-win]').forEach(function (el) {
-      if (KEY_RE.test(el.getAttribute('data-win'))) { el.setAttribute('data-win-restoring', ''); adopt(el); }
+      var key = el.getAttribute('data-win');
+      if (KEY_RE.test(key)) {
+        el.setAttribute('data-win-restoring', '');
+        try { adopt(el, 'initial'); }
+        catch (err) { initialFailures.push(key); el.remove(); if (window.console) console.warn('pudl-windows:', err.message); }
+      }
       else el.remove();
     });
     zOrder = Object.keys(wins);
@@ -6343,7 +6399,7 @@
     /* The script interface. Each function does exactly what the matching
        link or button does, the URL and history included, so a project never
        has to click PUDL's own buttons from script. */
-    window.pudlWindows = {
+    window.pudlWindows = Object.assign(hostAPI, {
       open: function (key, opener) { return KEY_RE.test(key) ? open(key, opener || null) : Promise.resolve(openResult(key, 'failed', new Error('Invalid window key'))); },
       replace: function (oldKey, key) { return KEY_RE.test(key) ? replaceWith(oldKey, key, null) : Promise.resolve(openResult(key, 'failed', new Error('Invalid window key'))); },
       rekey: function (oldKey, key, push) { return KEY_RE.test(key) && rekey(oldKey, key, push); },
@@ -6426,7 +6482,7 @@
          of the whole arrangement. */
       top: function () { return state.top; },
       isOpen: function (key) { return state.open.indexOf(key) >= 0; }
-    };
+    });
     /* Every call but those that only report reads the layer's size afresh
        before it acts, since the page may have resized the layer earlier
        in the same task. The reports, which a page may ask for every window
@@ -6434,11 +6490,11 @@
     var REPORTS = ['menuCommands', 'effectivePlacement', 'shown', 'seen', 'state', 'top', 'isOpen', 'detailOf', 'iconOf', 'switcherKeys', 'shareURL', 'taskbarState', 'dockPresentation', 'group'];
     Object.keys(window.pudlWindows).forEach(function (name) {
       var fn = window.pudlWindows[name];
-      if (typeof fn !== 'function' || REPORTS.indexOf(name) >= 0) return;
+      if (name === 'prepare' || typeof fn !== 'function' || REPORTS.indexOf(name) >= 0) return;
       window.pudlWindows[name] = function () { forgetLayerSize(); return fn.apply(this, arguments); };
     });
 
-    sync(false);
+    sync(false, initialFailures);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

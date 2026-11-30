@@ -401,7 +401,7 @@
 
   function unseen(root) {
     var win = windowOf(root);
-    return !!(win && window.pudlWindows && window.pudlWindows.seen && !window.pudlWindows.seen(win.getAttribute('data-win')));
+    return !!(win && window.pudlWindows && typeof window.pudlWindows.seen === 'function' && !window.pudlWindows.seen(win.getAttribute('data-win')));
   }
 
   /* A window is busy while any applet in it is waiting, loading or not yet
@@ -797,7 +797,8 @@
     if (!found) return false;
     var state = stateOf(found.h, req);
 
-    if (!(window.pudlWindows && document.querySelector('[data-win-layer]'))) {
+    var windows = window.pudlWindows;
+    if (!(windows && typeof windows.state === 'function' && typeof windows.open === 'function' && typeof windows.raise === 'function' && document.querySelector('[data-win-layer]'))) {
       var page = found.def.page;
       if (!page || !sameOrigin(page)) return false;
       var url = page + (state ? (page.indexOf('?') < 0 ? '?' : '&') + state : '');

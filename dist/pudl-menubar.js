@@ -150,7 +150,10 @@
     var host = menus.find(function (m) { return m.kind === 'host'; });
     var signature = JSON.stringify(host ? host.titles.filter(pinnableSiteTitle).map(function (t) { return [t.id, t.label, t.glyph]; }) : []);
     var api = window.pudlWindows;
-    if (api && signature !== siteDestinationSignature) { siteDestinationSignature = signature; api.refreshTaskbarDestinations({provider:'pudl-site-menus'}); }
+    if (api && typeof api.refreshTaskbarDestinations === 'function' && signature !== siteDestinationSignature) {
+      api.refreshTaskbarDestinations({provider:'pudl-site-menus'});
+      siteDestinationSignature = signature;
+    }
   }
 
   var collapsed = false, level = 0, needed = 0, uid = 0, warned = {};
@@ -264,7 +267,7 @@
 
   /* What is in front, and the scope a front menu is found in. */
   function frontScope() {
-    if (window.pudlWindows && document.querySelector('[data-win-layer]')) {
+    if (window.pudlWindows && typeof window.pudlWindows.state === 'function' && document.querySelector('[data-win-layer]')) {
       var st = window.pudlWindows.state();
       var k = st.top;
       if (k && !st.min[k]) {
@@ -378,7 +381,7 @@
     var win = key ? src.scope.scope : null;
     var page = win && win.querySelector('.win-head a[data-win-action="page"]');
     if (page) items.push({ label: text('page', 'Open as a page'), run: function () { page.click(); } });
-    if (win && window.pudlWindows && window.pudlWindows.shareURL) {
+    if (win && window.pudlWindows && typeof window.pudlWindows.shareURL === 'function' && typeof window.pudlWindows.copyLink === 'function') {
       if (window.pudlWindows.shareURL(key)) items.push({ label: text('copy-link', 'Copy link to this content'), run: function () {
         window.pudlWindows.copyLink(key);
       } });
@@ -389,7 +392,7 @@
       } });
     }
     if (src.nav && src.nav.hasAttribute('data-page-print')) items.push({ label: text('print', 'Print'), run: function () { window.print(); } });
-    var close = key && window.pudlWindows.menuCommands(key).find(function (c) { return c.id === 'close'; });
+    var close = key && window.pudlWindows && typeof window.pudlWindows.menuCommands === 'function' && window.pudlWindows.menuCommands(key).find(function (c) { return c.id === 'close'; });
     if (close) {
       if (items.length) items.push('-');
       items.push({ label: text('close', 'Close window'), run: close.run });
@@ -575,7 +578,7 @@
 
   function windowItems() {
     var api = window.pudlWindows;
-    if (!api || !api.menuCommands) return [];
+    if (!api || typeof api.state !== 'function' || typeof api.menuCommands !== 'function') return [];
     var st = api.state(), result = [];
     var active = st.top && !st.min[st.top] ? st.top : null;
     if (active) {
@@ -587,11 +590,13 @@
       return { key: key, node: node };
     }).filter(function (w) { return w.node; });
     if (!windows.length) return [];
-    result.push({ label: text('minimize-all', 'Minimize all'), run: function () { api.minimizeAll(); } },
-      { label: text('restore-all', 'Restore all'), run: function () { api.restoreAll(); } },
-      { label: text('close-all', 'Close all windows'), danger: true, run: function () {
+    if (typeof api.minimizeAll === 'function') result.push({ label: text('minimize-all', 'Minimize all'), run: function () { api.minimizeAll(); } });
+    if (typeof api.restoreAll === 'function') result.push({ label: text('restore-all', 'Restore all'), run: function () { api.restoreAll(); } });
+    if (typeof api.close === 'function') result.push({ label: text('close-all', 'Close all windows'), danger: true, run: function () {
         windows.forEach(function (w) { if (w.node.isConnected && document.querySelector('.win[data-win="' + CSS.escape(w.key) + '"]') === w.node) api.close(w.key); });
-      } }, '-', { heading: text('open-windows', 'Open windows') });
+      } });
+    if (typeof api.raise !== 'function') return result;
+    result.push('-', { heading: text('open-windows', 'Open windows') });
     windows.forEach(function (w, i) {
       var title = w.node.querySelector('.win-title');
       var detail = (w.node.getAttribute('data-win-detail') || '').trim();
@@ -602,7 +607,7 @@
       /* The window's picture, as its taskbar button shows it (0.96.3). A
          window with no picture, or whose picture failed, keeps the row as
          it was. */
-      var src = api.iconOf ? api.iconOf(w.key) : '';
+      var src = typeof api.iconOf === 'function' ? api.iconOf(w.key) : '';
       if (src) {
         var img = document.createElement('img');
         img.src = src; img.alt = ''; img.className = 'win-item-icon';
@@ -2563,7 +2568,7 @@
       var list = bound.map(function (b) { return Object.assign({}, b); });
       /* The window switcher's keys, which are the windows script's and not
          rows of the bar, are listed with it. */
-      if (window.pudlWindows && window.pudlWindows.switcherKeys) window.pudlWindows.switcherKeys().forEach(function (k) {
+      if (window.pudlWindows && typeof window.pudlWindows.switcherKeys === 'function') window.pudlWindows.switcherKeys().forEach(function (k) {
         list.push({ key: k.key, shown: k.key, label: k.label, title: text('window', 'Window'), source: 'windows', disabled: false });
       });
       return list;
