@@ -1,5 +1,6 @@
 const assert = require('assert/strict');
-const { launch, ROOT } = require('./lib');
+const { launch, ROOT, out } = require('./lib');
+const fs = require('fs');
 (async () => {
   const browser = await launch();
   try {
@@ -63,7 +64,20 @@ const { launch, ROOT } = require('./lib');
     delays.a = 150; delays.b = 20; delays.c = 90;
     await page.goto(address('open=a,b,c&z.order=b,c,a&top=a'));
     await settled(['a','b','c']); assert.deepEqual((await state()).zOrder, ['b','c','a']);
-    assert.ok(await page.evaluate(() => arrivals.every(a => a.restoring && a.visibility === 'hidden')), 'restored fragments are staged before announcement');
+    const restoredArrivals = await page.evaluate(() => arrivals);
+    fs.writeFileSync(out('window-stack-arrivals.json'), JSON.stringify(restoredArrivals, null, 2));
+    console.log('Restored arrivals ' + JSON.stringify(restoredArrivals));
+    assert.deepEqual(restoredArrivals.map(a => a.key).sort(), ['a','b','c'], 'each expected restored target is announced once');
+    for (const arrival of restoredArrivals) {
+      assert.deepEqual(arrival.state.open, ['a','b','c'], 'full normalized open state is committed before each announcement');
+      assert.deepEqual(arrival.state.zOrder, ['b','c','a'], 'normalized stack is committed before each announcement');
+      assert.equal(arrival.state.top, 'a', 'top window is committed before each announcement');
+      assert.deepEqual(arrival.nodes.map(node => node.key).sort(), ['a','b','c'], 'all expected targets are adopted before each announcement');
+      assert.ok(arrival.nodes.every(node => node.connected && !node.restoring), 'all adopted targets are connected and have left restoration');
+      assert.equal(arrival.restoringCount, 0, 'no restoring marker remains at announcement');
+      assert.equal(arrival.restoring, false);
+      assert.equal(arrival.visibility, 'visible', 'unminimized floating arrivals are visible after commit');
+    }
     const urlA = page.url();
     await page.evaluate(() => { const u = new URL(location); u.searchParams.set('z.order','a,b,c'); u.searchParams.set('top','c'); history.pushState({},'',u); dispatchEvent(new PopStateEvent('popstate')); });
     await page.waitForFunction(() => pudlWindows.state().top === 'c');

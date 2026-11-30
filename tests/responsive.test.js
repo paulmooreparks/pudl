@@ -1,5 +1,6 @@
-const { launch, ROOT, settled } = require('./lib');
+const { launch, ROOT, settled, out } = require('./lib');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 (async () => {
   const browser = await launch();
   const p = await browser.newPage({ viewport: { width: 1100, height: 900 } });
@@ -221,22 +222,43 @@ const assert = require('node:assert/strict');
   await p.waitForFunction(() => document.querySelector('#long-menu').scrollTop === 0);
   console.log('PASS menus fill the visible height, track both overflow directions and reset replaced content');
 
-  // URL restoration can adopt one fragment while another remains in flight.
-  let releaseFragment;
+  // Atomic URL restoration keeps both targets detached while a response is held.
+  let releaseFragment, observeHeld, siblingHeld = false;
   const heldFragment = new Promise(resolve => { releaseFragment = resolve; });
+  const heldRequest = new Promise(resolve => { observeHeld = resolve; });
   await p.route('**/windows/url-state.html', async route => {
+    siblingHeld = true; observeHeld();
     await heldFragment;
+    siblingHeld = false;
     await route.continue();
   });
+  const fastResponse = p.waitForResponse(response => new URL(response.url()).pathname.endsWith('/windows/url-state-parse.html'));
   await p.goto(ROOT + '/samples/article-reader.html?open=url-state,url-state-parse&top=url-state-parse');
-  await p.waitForSelector('[data-win="url-state-parse"]', { state: 'attached' });
+  const fast = await fastResponse;
+  assert.equal(await fast.finished(), null);
+  assert.equal(fast.ok(), true);
+  await heldRequest;
+  const staged = await p.evaluate(() => ({ width: innerWidth, keys: Array.from(document.querySelectorAll('.win[data-win]')).map(node => node.dataset.win) }));
+  assert.equal(siblingHeld, true);
+  assert.deepEqual(staged.keys, [], 'neither proposed target attaches while its sibling response is held');
   await p.setViewportSize({ width: 1100, height: 900 });
-  await settled(p);
-  assert.equal(await p.locator('[data-win="url-state-parse"]').count(), 1);
+  await p.waitForFunction(() => innerWidth === 1100 && innerHeight === 900);
+  const resized = await p.evaluate(() => ({ width: innerWidth, height: innerHeight, keys: Array.from(document.querySelectorAll('.win[data-win]')).map(node => node.dataset.win) }));
+  assert.equal(siblingHeld, true);
+  assert.deepEqual(resized.keys, [], 'viewport policy refresh does not partially adopt staged targets');
   releaseFragment();
-  await p.waitForFunction(() => window.pudlWindows && pudlWindows.state().open.length === 2);
-  assert.equal(await p.locator('.win').count(), 2);
-  console.log('PASS a policy refresh during partial URL loading preserves both requested windows');
+  await p.waitForFunction(() => window.pudlWindows && ['url-state','url-state-parse'].every(key => document.querySelector('.win[data-win="'+key+'"]:not([data-win-restoring])')));
+  await settled(p);
+  const restored = await p.evaluate(() => ({ state: pudlWindows.state(), nodes: Array.from(document.querySelectorAll('.win[data-win]')).map(node => ({ key: node.dataset.win, connected: node.isConnected, restricted: node.hasAttribute('data-win-restricted'), restoring: node.hasAttribute('data-win-restoring') })), width: innerWidth }));
+  fs.writeFileSync(out('responsive-pending-restore.json'), JSON.stringify({ fastResponse: { url: fast.url(), status: fast.status(), finished: true }, staged, resized, restored }, null, 2));
+  console.log('Pending restore evidence ' + JSON.stringify({ staged, resized, restored }));
+  assert.deepEqual(restored.state.open, ['url-state','url-state-parse']);
+  assert.deepEqual(restored.state.zOrder, ['url-state','url-state-parse']);
+  assert.equal(restored.state.top, 'url-state-parse');
+  assert.deepEqual(restored.nodes.map(node => node.key).sort(), ['url-state','url-state-parse']);
+  assert.ok(restored.nodes.every(node => node.connected && !node.restricted && !node.restoring));
+  assert.equal(restored.width, 1100);
+  console.log('PASS a policy refresh during staged URL loading preserves both requested windows');
   assert.deepEqual(errors, []);
   await browser.close();
   console.log('ALL PASSED');
