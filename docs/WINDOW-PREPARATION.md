@@ -19,7 +19,7 @@ window.pudlWindows = {
 <script src="dist/pudl-windows.js" defer></script>
 ```
 
-The host's `buildFromMemory` constructs content synchronously from data it already owns. The callback receives `{ key, window, reason }`. The window is the actual element about to be adopted, so the host populates it directly rather than finding it through document lookup. Reason is `open` or `replace` for those adoption paths, `restore` for every sync/default/address/Back adoption and re-adoption, `revive` for the missing-element revival path, and `initial` for authored attached nodes. This callback supplies content; the existing placement hook retains placement ownership.
+The host's `buildFromMemory` constructs content synchronously from data it already owns. The callback receives `{ key, window, reason }`. The window is the actual element about to be adopted, so the host populates it directly rather than finding it through document lookup. Reason is `open` or `replace` for those adoption paths, `restore` for every sync/default/address/Back adoption, `revive` for the missing-element revival path, and `initial` for authored attached nodes. This callback supplies content; the existing placement hook retains placement ownership.
 
 ## Timing and coverage
 
@@ -50,6 +50,16 @@ A revival failure follows its existing unavailable-window cleanup. A failing aut
 The result error identifies preparation as its stage and preserves the original error as its cause. PUDL reports exactly one bubbling `pudl:window-prepare-error` event on the layer with `{ key, window, reason, error }` for every preparation failure, including API calls that also return a failed result. Delivery never depends on whether a caller awaits that result. The event is diagnostic and cannot turn failure into success. Host error handling may report through an existing stable surface; PUDL does not insert an empty or loading target.
 
 Retry is an ordinary new opening request. A failed detached element is not cached as prepared by key. No timeout, asynchronous wait, automatic retry or loading UI is added in this first step. Already successful host content stays under the host's normal disposal lifecycle.
+
+## Upgrading restore listeners
+
+Restoration now emits `pudl:windows-change` for the committed arrangement before `pudl:window-open` for its new elements. A restore open listener can read the full state, top window and placement. It must not expect an intermediate arrangement, a second open notification, or automatic re-adoption after another listener closes a target. Direct open and replace already notify after commit and keep that order.
+
+The applet host boots restored applets from window-open, so this boot begins after the restored arrangement commits. Applet definitions may still resolve asynchronously under their existing contract. Hosts should check active-window focus and visibility-based `seen` or `idle` startup with visible, obscured and minimized windows, including Back/Forward between different top windows. An earlier open listener that closes a later target must not leave a late applet initialization or stale host bookkeeping.
+
+Upgrade checks should also cover saved scroll, titles, pins, window grouping and close vetoes. Hosts with window-scoped address fields should confirm those fields survive a successful restore and a failed preparation's address repair. Content enhancement that measures a restored window now runs against its committed geometry; check measured diagrams and other size-dependent content there.
+
+Hosts that predeclare the API object must check for the particular callable API method they need rather than treat the object's existence as proof that initialization finished. The preparation callback itself is available before the other methods.
 
 ## Extension boundary and verification
 
