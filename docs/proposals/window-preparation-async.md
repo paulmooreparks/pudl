@@ -216,7 +216,50 @@ While held, assert unchanged PUDL-owned nodes, content, arrangement, geometry, s
 
 Cover open, raise, dock, tab/switcher, rail opening/dismissal, close-exposed survivors, address/Back restoration and the gesture-entry routes that can reveal content. Existing previews may proceed only after their preparation gate succeeds, under the same interaction policy as the synchronous baseline. Waiting preparation cannot move retained windows. Exact handling when the pointer is released before readiness remains a design decision; no replay of trusted native events is assumed.
 
-The separate renderer proposal will retain the audit of bar fitting, dock/status observers, selected-tab scrolling, generation-aware invalidation, gesture previews and history retry. It requires its own estimate and priority decision. The issue #74 reviewable-design target remains 2 December 2026 at 17:00 Asia/Singapore.
+The separate [final-presentation proposal in issue #77](https://github.com/paulmooreparks/pudl/issues/77) retains the audit of bar fitting, dock/status observers, selected-tab scrolling, generation-aware invalidation, gesture previews and history retry. Its rough estimate is 104-208 engineering hours, approximately 13-26 eight-hour effort-days including independent review. It awaits a separate priority decision and is not an issue #74 dependency. The issue #74 reviewable-design target remains 2 December 2026 at 17:00 Asia/Singapore.
+
+## Proposed result and content-lifetime schema
+
+The result-bearing entry returns `{requestId, operationId, result}` and accepts caller cancellation through options.signal. RequestId identifies one subscriber; operationId identifies one exact shared intent. Result always fulfills once with `{requestId, operationId, command, status, commitId, error}`. Status is completed, vetoed, cancelled, superseded or failed. A completed no-op reports the current committed revision without inventing a new commit. Error is null except for failed outcomes, which carry stage, code, cause and optional addressError. These are in-process records with opaque identities, not a JSON or persistence format.
+
+Noncancelable bubbling operation-start and operation-end events on the stable layer carry the same request/operation identities and terminal result. Delivery occurs after the entry has returned its handle, with start before end even for immediate refusal or pre-abort. Internal UI/address requests follow the same outcome model. Host feedback aggregates duplicate request failures by operationId and never treats request acceptance as successful reveal. Lifecycle state is authoritative even before deferred public events run.
+
+For each staged target, PUDL creates context.lifecycle before invoking prepare. It is read-only and contains attemptId, operationId, generation, previous, a current snapshot getter, settled and retired promises. AttemptId identifies one target preparation; generation is scoped to actual element identity. Previous is the existing installed lifetime or null. PUDL holds no disposer or host resource list, and there is no additional observer or approval callback.
+
+| Record | Proposed fields and meaning |
+|---|---|
+| Attempt snapshot | State pending/installed/unchanged/abandoned; contentState candidate/live/retired/not-installed; valid; commitId; reason. Each read returns a coherent immutable current value. |
+| Attempt settled outcome | Attempt/operation identities; disposition installed/unchanged/abandoned; installed lifetime or null; commitId; reason. It fulfills once after readiness leads to commit or abandonment. |
+| Installed lifetime | Generation; current snapshot with live/retired, valid and commitId; retired promise. Validity can become false while content and resources remain live. |
+| Retirement outcome | Generation; status retired/not-installed; commitId; reason. Abandoned and unchanged candidates settle as not-installed. |
+
+If installed, the candidate's retired promise is the installed lifetime's retired promise. If unchanged, its settled outcome references previous; its unused candidate retires as not-installed, while the previous live lifetime remains intact. Unchanged is valid only for a still-valid previous generation and matching host data revision. It never requires constructing replacement content.
+
+The host records lifecycle and attaches handlers before acquisition or reentrancy, then checks a fresh snapshot and the internal signal. Previously read snapshots are historical. PUDL latches all affected states before resolving promises or publishing lifecycle outcomes, so late acquisition can inspect current abandonment before a Promise reaction has run. The host seals its own preparation scope before returning readiness and cleans any abandoned or post-seal acquisition. Promises preserve already-settled outcomes for later handlers. No correctness condition depends on reaction ordering.
+
+Startup uses the same object but still requires synchronous preparation. The host must not await lifecycle.settled, lifecycle.retired or operation.result from inside prepare, since readiness must return before those outcomes can settle. A startup thenable is abandoned and its later rejection consumed. The host startup hold remains separate.
+
+Invalidation revokes readiness without retiring the old live lifetime. A failed replacement retires nothing that supports retained content. Successful replacement/removal latches the old generation retired only after commit, allowing the host to dispose it. One duplicate subscriber's abort cannot abandon shared work still needed by others; caller abort after installation has no lifetime authority. Mounted replacement emits no fake whole-window close/open pair.
+
+Host cleanup errors do not rewrite a completed result or trigger fallback, address repair or restoration. The host catches and reports its own cleanup failures and continues its resource cleanup. Unexpected commit-stage browser/host failure must be reported separately from preparation failure; its recovery policy remains an implementation-contract gap and cannot claim unchanged visuals without evidence. Exact field/event names and the invalidation signature still need final review.
+
+## Paired cross-engine capture plan
+
+Each engine uses paired fixtures from one unchanged candidate revision. Both use the same callback and prepared payload, initial arrangement, markup, assets, viewport/DPR, direction, chrome, opener, focus/selection and scroll. The control returns readiness synchronously; the async variant holds a promise. Retain a released synchronous reference for attribution when both candidate variants could share a renderer regression.
+
+| Phase | Required alignment and observation |
+|---|---|
+| Baseline | Verify actual docked/covered content, connected nodes, rectangles, selected/focused controls and scroll in both pages. State or CSS alone does not establish that precondition. |
+| Held preparation | Keep the control at baseline until release. Assert no preparation-owned live replacement, restoring/hiding marker, reservation/selection/geometry/scroll/focus or owned-address change. Record host feedback separately without masking workspace changes. |
+| Reveal and settling | Release async readiness and invoke the matching synchronous intent. Align at first operation-owned live mutation/commit and semantic events. Compare first prepared insertion/reveal, committed state and every distinct subsequent presentation against the control. |
+
+Test-only insertion/replacement/visibility probes record readiness at the actual mutation boundary. MutationObserver logs alone are insufficient because delivery is batched. Sample presentation through animation frames, retain baseline/pending/first-reveal/committed/settled images and whole-interval raw video/trace, and inspect paired rendered evidence. Normalize only volatile identities/timestamps. Repeated identical sampled states may be deduplicated, but distinct intermediate states must never be skipped. Compare stable same-engine pixel checkpoints and transition sequences; do not invent cross-engine pixel equality.
+
+Rejection/deadline/cancel compares with no operation, and superseded A followed by B compares with synchronous B alone. A separate matched-input case delivers the same resize or native focus change to both pages. Include close-exposed multiple survivors, dock/rail/tab/switcher, new open/replace, multi-target Back/Forward, duplicates and final close veto. Record phase alignment and explain every async-only transition; final equality alone cannot pass the comparison.
+
+Retain fixture/source hashes, actual exits, timestamps, transition JSON and every original image/video/trace per engine. Finish capture on the documented result plus the existing settled facility, which must include preparation, with a bounded observational tail. Watchdogs and the tail bound evidence collection; neither establishes runtime readiness. If a synchronous fixture is nondeterministic or capture cannot be aligned, report that comparison inconclusive rather than widening tolerances.
+
+Animation-frame samples and video do not prove that every compositor paint was captured. Boundary probes, sampled presentation and direct visual inspection support a bounded equivalence claim, not a universal no-flicker theorem. Headless evidence does not establish installed/native IME behavior. The acceptance record must state those limits.
 
 ## Remaining decisions and review gates
 
