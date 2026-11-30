@@ -70,7 +70,7 @@ This model is a recommendation pending the staging and input decisions below. It
 | A viewport, policy or independent committed mutation intervenes | PUDL invalidates and recomputes the proposal. It preserves user/environment changes instead of restoring an obsolete snapshot. |
 | The operation deadline expires | PUDL fails with a timeout cause, signals abort and permits a fresh explicit retry. It does not restart the deadline for a duplicate request or retry automatically. |
 
-Close approval belongs to a state generation. A draft edit, family change or other committed mutation during the wait requires a new close intent and renewed veto checks. Selecting another survivor after preparation fails would change the requested outcome and requires an explicit policy decision.
+Close approval cannot survive arbitrary edits during the wait. The proposal runs an initial permission check before expensive work and a final synchronous veto check before commit. A family or committed-state change also invalidates the proposal. Selecting another survivor after preparation fails would change the requested outcome and requires an explicit policy decision.
 
 ## Decisions still required
 
@@ -84,7 +84,7 @@ The design must define terminal results for command APIs and delegated actions, 
 
 Failure feedback must be accessible in a stable host surface. A console diagnostic alone does not explain a failed click. The design must identify the owner of pending/cancel affordances without revealing a loading target or stealing focus. Cancellation and supersession should not be reported as failures.
 
-The next source investigation will propose a pure exposure model and identify documented browser input boundaries. Independent contract review will propose a compatible staging and command-result shape, with explicit limits for abort-ignoring callbacks and reentrant listeners. These findings precede consumer review and any asynchronous implementation.
+The findings below establish the exposure and browser-input limits and compare staging/result shapes. Compatibility review and consumer agreement still precede asynchronous implementation.
 
 ## Exposure and input findings
 
@@ -92,7 +92,7 @@ A candidate exposure evaluator needs copied arrangement, explicit stack and fami
 
 Potential exposure includes a positive body area gained by a partially occluded floating window, dock selection, rail opening or dismissal, and survivors uncovered by close, minimize or undock. A collapsed title or tab alone does not expose its body. New adoption still requires preparation even when its body is initially hidden.
 
-The bounded rectangle model can subtract higher opaque PUDL surfaces from each candidate body envelope. Custom transforms, transparency, external overlays and content-dependent geometry require a conservative preparation superset. The contract cannot claim exact screen-pixel visibility from that model. The implementation design must compare extracting a single value-producing layout planner with conservative route-specific target selection; it must not create a second layout engine that drifts from rendering.
+An exact rectangle calculation would require a single value-producing layout planner shared with rendering. Custom transforms, transparency, external overlays and content-dependent geometry would still require conservative preparation. The recommended collector below avoids that initial refactor by using a broad safe target set. It makes no exact screen-pixel visibility claim and must not grow into a second layout engine.
 
 Documented browser behavior limits the input guarantee:
 
@@ -116,6 +116,8 @@ Resources registered to a pending attempt are released once when discarded. Succ
 A correlated operation-result entry point is one candidate for preserving legacy void and boolean returns. Existing methods must not return a truthy promise where callers expect a boolean. A new entry point could provide operation identity, a terminal-result promise and cancellation while routing through the same internal command engine. This is a public-surface tradeoff requiring comparison with a smaller additive extension of existing commands. Existing open/replace result statuses also require compatibility review.
 
 Final synchronous close-veto checks may be needed after preparation because arrangement generation does not reveal an editor's dirty state. Repeated checks require consumer agreement; veto listeners must not perform irreversible disposal. Commands reentered during installation/apply/history need a defined queue boundary, and lifecycle listeners must observe committed state. Arbitrary custom-element or host side effects remain outside rollback guarantees.
+
+That boundary follows documented browser behavior. [HTML custom-element reactions](https://html.spec.whatwg.org/multipage/custom-elements.html#custom-element-reactions) can invoke author code as DOM operations finish, and callback exceptions are reported through their own invocation rules. A synchronous sequence installing several fragments is therefore not a transaction over arbitrary author code. The preparation-failure guarantee covers validation before installation and PUDL-owned state; it cannot promise that connected callbacks observe every target already installed or that their side effects can be undone. The consumer must agree to this restriction before multi-target installation is called atomic.
 
 One finite total operation budget must cover fragment loading and preparation. A 15000 ms default has been suggested for review, but has not been selected or justified against store latency. Alternatives include required finite host configuration. Duplicate joins must retain the original deadline. When browser execution is suspended, the invariant is refusal to commit after the logical deadline when execution resumes, not an exact wall-clock feedback paint.
 
