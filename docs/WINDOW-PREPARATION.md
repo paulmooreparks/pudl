@@ -19,7 +19,7 @@ window.pudlWindows = {
 <script src="dist/pudl-windows.js" defer></script>
 ```
 
-The host's `buildFromMemory` constructs content synchronously from data it already owns. The callback receives `{ key, window, reason }`. The window is the actual element about to be adopted, so the host populates it directly rather than finding it through document lookup. Reason is `open`, `replace`, `restore`, `revive` or `initial`. A repeated restore adoption uses `restore` again. This callback supplies content; the existing placement hook retains placement ownership.
+The host's `buildFromMemory` constructs content synchronously from data it already owns. The callback receives `{ key, window, reason }`. The window is the actual element about to be adopted, so the host populates it directly rather than finding it through document lookup. Reason is `open` or `replace` for those adoption paths, `restore` for every sync/default/address/Back adoption and re-adoption, `revive` for the missing-element revival path, and `initial` for authored attached nodes. This callback supplies content; the existing placement hook retains placement ownership.
 
 ## Timing and coverage
 
@@ -31,7 +31,7 @@ Authored `.win` elements already attached by HTML parsing also receive `initial`
 
 Raising, selecting or docking an already-adopted element does not constitute adoption and does not call this first-step hook. Neither `rekey` nor in-place `reload`/`update` calls it. The host must not dispose content of still-mounted windows and expect this synchronous step to detect that disposal. Issue #74's later phase covers preparation before those existing-window reveal routes, using the same callback and an agreed asynchronous completion contract.
 
-The hook owns only construction within the supplied window. It must keep the window key and element identity unchanged and must not attach the element itself, focus it, navigate, call layout/activation APIs, or mutate another visible surface. PUDL validates identity before adopting. It cannot roll back arbitrary side effects performed by host code.
+The hook owns only construction within the supplied window. It must keep the context key/window, the element's data-win key and its original parent/attachment unchanged. A detached fragment must remain detached; an authored initial element must remain under its original layer parent. The hook must not focus the element, navigate, call layout/activation APIs, or mutate another visible surface. PUDL validates these identity and attachment conditions before adopting. It cannot roll back arbitrary side effects performed by host code.
 
 ## Return values and exceptions
 
@@ -41,7 +41,7 @@ PUDL invokes the callback directly inside its own exception boundary. A thrown e
 
 For `open` and `replace`, preparation failure resolves the existing result as `status: 'failed'`, retaining the prior window on replacement. It does not navigate to an opener URL as a fallback; ordinary fragment-load failures retain their existing fallback behavior. For restoration, the failed key is handled like an unavailable fragment: it is omitted from the restored arrangement, other requested keys may restore, and restoration bookkeeping completes. A revival failure follows its existing unavailable-window cleanup. A failing authored initial element is excluded without aborting initialization of unrelated windows. In every case PUDL must not display the failed element or leave an unhandled promise rejection.
 
-The result error identifies preparation as its stage and preserves the original error as its cause. PUDL reports a bubbling `pudl:window-prepare-error` event on the layer with `{ key, window, reason, error }` for routes without a caller awaiting a result. The event is diagnostic and cannot turn failure into success. Host error handling may report through an existing stable surface; PUDL does not insert an empty or loading target.
+The result error identifies preparation as its stage and preserves the original error as its cause. PUDL reports exactly one bubbling `pudl:window-prepare-error` event on the layer with `{ key, window, reason, error }` for every preparation failure, including API calls that also return a failed result. Delivery never depends on whether a caller awaits that result. The event is diagnostic and cannot turn failure into success. Host error handling may report through an existing stable surface; PUDL does not insert an empty or loading target.
 
 Retry is an ordinary new opening request. A failed detached element is not cached as prepared by key. No timeout, asynchronous wait, automatic retry or loading UI is added in this first step. Already successful host content stays under the host's normal disposal lifecycle.
 
