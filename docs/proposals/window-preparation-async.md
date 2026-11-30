@@ -57,7 +57,7 @@ The settled helper tracks queued frames, timers and resize deliveries. A pending
 
 The proposed transaction contains a copied arrangement plus peek, exposure, focus/menu outcome, close reasons and history intent. PUDL must determine the required preparation set before operation-owned mutations, prepare that set, revalidate the committed-state generation and target identities, then apply the proposal synchronously. A synchronous preparation result should keep the immediate path.
 
-This model is a recommendation pending the staging and input decisions below. It does not promise rollback of arbitrary host callback effects or physical browser viewport changes.
+This transaction model is a recommendation. The ownership and single-commit rules are agreed, but the presentation-planning feasibility gate below remains unresolved. The model does not promise rollback of arbitrary host callback effects or physical browser viewport changes.
 
 | Situation | Proposed outcome |
 |---|---|
@@ -80,7 +80,7 @@ The existing callback mutates the actual element. Merely accepting a promise can
 
 Exposure cannot use `shown()` unchanged because that predicate excludes partially visible floating windows. Candidate exposure must account for partial occlusion and peek dismissal without mutating the globals used by current visibility helpers.
 
-Native focus has already changed when focusin runs, and input defaults cannot be suspended across an await. The contract needs an explicit documented input policy before promising retained focus. Browser resize also changes physical geometry independently of PUDL; the retained-geometry guarantee must identify what PUDL owns.
+Native focus has already changed when focusin runs, and input defaults cannot be suspended across an await. The agreed ownership boundary therefore excludes independent native focus/selection and real viewport changes. It prohibits PUDL from adding its own intermediate or follow-up movement.
 
 The design must define terminal results for command APIs and delegated actions, listener reentrancy, family/close-all atomicity, and completion/settled behavior. The host must configure a finite total operation budget covering loading and preparation. PUDL supplies no default number.
 
@@ -94,7 +94,7 @@ Exposure collection needs copied arrangement, explicit stack and family order, d
 
 Potential exposure includes a positive body area gained by a partially occluded floating window, dock selection, rail opening or dismissal, and survivors uncovered by close, minimize or undock. A collapsed title or tab alone does not expose its body. New adoption still requires preparation even when its body is initially hidden.
 
-An exact rectangle calculation would require a single value-producing layout planner shared with rendering. Custom transforms, transparency, external overlays and content-dependent geometry would still require conservative preparation. The recommended collector below avoids that initial refactor by using a broad safe target set. It makes no exact screen-pixel visibility claim and must not grow into a second layout engine.
+An exact rectangle calculation would require a single value-producing layout planner shared with rendering. Custom transforms, transparency, external overlays and content-dependent geometry would still require conservative preparation. A broad collector can avoid exact exposure calculation, but cannot make the existing renderer satisfy the single-commit rule. Final presentation planning is separately required by the feasibility findings below. The collector makes no exact screen-pixel visibility claim and must not grow into a second layout engine.
 
 Documented browser behavior limits the input guarantee:
 
@@ -155,13 +155,13 @@ The following shape is recommended for review. These choices remain proposals un
 | Concern | Recommended contract | Cost or boundary |
 |---|---|---|
 | Exposure collection | One central collector prepares a conservative set of potentially exposed retained bodies. It may narrow a local floating raise or fixed-pane tab change only when committed measurements prove that no shared layout, parent, policy or peek dependency changes. | A general close can prepare all 37 survivors in a 38-window workspace; a general dock or restore operation can prepare all 38. These are bounds, not measured costs. |
-| Layout implementation | The collector uses committed measurements and widens on uncertainty. Rendering continues to own layout. | The first implementation avoids a second geometry engine. A later shared value-producing planner can replace the collector internally without changing the callback. |
+| Layout implementation | Exposure collection remains conservative, but the agreed successful boundary requires one final presentation plan shared with rendering/fitting. | Reusing the existing renderer unchanged is blocked. The plan must include final chrome, dock/tab scrolling, geometry and focus; its measurement contract is still unresolved. |
 | Preparation registration | Explicit staged mode extends the same prepare callback. Legacy registration retains the released synchronous adoption-only behavior. | Consumers migrate their content builder before using asynchronous mounted preparation. |
 | Staging | The actual window remains the identity object. An empty fragment supplies children for one unique descendant marker inside the retained body. Applet wrapper ancestors are retained. | Geometry-owned windows are supported. Content-sized replacement requires a later measurement contract. Mixed staged/legacy window selection and lifecycle migration still need specification. |
 | Retained content | An explicit unchanged result preserves a valid mounted generation. An explicit invalidation operation marks host data or disposal changes without deleting the retained surface. | Every collected target is consulted; readiness cannot be cached permanently by key. A host must cheaply identify an unchanged generation for broad collection to be practical. |
 | Command completion | One result-bearing command entry returns an operation identity and a terminal-result promise. Cancellation accepts an external signal. | Existing signatures remain unchanged, but staged mode restricts legacy exposure calls. Refusal/migration behavior and the exact argument table need consumer fixtures. |
 | Resource cleanup | The host owns invalidation and disposal of staged and installed generations. PUDL supplies internal attempt signals and correlated lifecycle information. | Discarding a fragment cannot reclaim observers, object URLs or host work. The notification schema must support late acquisition and successful mounted replacement. |
-| Deadline | Staged configuration requires a finite positive total operation budget covering load and preparation. | No numeric default is selected. Duplicate requests do not extend the original deadline. |
+| Deadline | Staged configuration requires a finite positive total operation budget covering load and preparation. | PUDL provides no default. Duplicate requests do not extend the original deadline. |
 | Feedback | The host owns accessible feedback; correlated operation events supply pending and terminal outcomes. | Visible feedback requires host design approval. A failed delegated click must be demonstrated as announced without replacing content, changing window layout or stealing focus. |
 
 The primary transcript consumer's code review confirms that valid generations can return unchanged through an in-memory comparison without I/O. The empty fragment requires no content construction for that outcome. A broad operation must not force hydration of unchanged targets. Final consumer fixture confirmation remains pending. If another staged consumer cannot meet that condition, a shared planner or a different agreed cost boundary is needed before its implementation.
@@ -174,7 +174,7 @@ Stage-enabled hosts and affected delegated, taskbar, action and applet adapters 
 
 The operation engine must provide completed, vetoed, cancelled, superseded and failed terminal outcomes exactly once per caller. Every delegated UI and address route uses the same engine. Reentrant commands during the protected install/apply/history phase wait until that phase finishes; lifecycle listeners then act on committed state. Initial cancellation invokes no preparation; cancellation after commit cannot undo completion. Cancelling one duplicate subscriber does not cancel other subscribers. Shared preparation can continue until its last subscriber leaves, but distinct placement, focus or history intents never merge.
 
-Preparation receives an internal attempt signal, never a subscriber's signal directly. Installed resources have a separate lifetime. Caller abort after successful installation cannot dispose them, and host invalidation must retain resources supporting the current live surface until replacement/removal commits. Operation currency gates all late effects, including fragment fallback, address repair, diagnostics, accessible feedback, focus and resource transfer.
+Preparation receives an internal attempt signal, never a subscriber's signal directly. Installed resources have a separate lifetime. Caller abort after successful installation cannot dispose them, and host invalidation must retain resources supporting the current live surface until replacement/removal commits. Operation currency gates all late effects, including fragment fallback, address repair, diagnostics, host feedback outcomes, focus and installed-generation state changes. Resource ownership remains with the host.
 
 Initialization is exempt from legacy-entry refusal. PUDL's initialization lifecycle selects startup phase and performs internal synchronous staged adoption; it does not call a refused public open method or infer phase from DOM readyState. Existing markup loading can remain asynchronous, but host preparation remains synchronous. A returned thenable is rejected and consumed without extending the host startup hold. Predeclared options survive API publication and do not imply that commands are callable early.
 
@@ -205,6 +205,29 @@ The new entry is execute(command, args, { signal }). The table proposes strict o
 | closeAll | `{}` | Captured eligible unique families use the proposed atomic permission transaction. Empty sets are unchanged; any veto discards the whole proposal. Later arrivals do not silently join. |
 
 The table is a proposed new-entry contract, not a claim that today's positional APIs already enforce these types. Metadata operations need no execute name merely because they mutate data, but any change affecting reserved metrics, content identity or policy invalidates a pending proposal. Reload/update/body replacement cannot bypass the staged lifecycle. Replacement permission remains distinct from close permission; adding a replace veto would be a separate behavior change.
+
+## Feasibility gate for the single successful commit
+
+The released renderer cannot yet satisfy the agreed no-intermediate/no-follow-up rule by adding only an operation gate and conservative collector. Stable transcript/body geometry does not eliminate deferred shell and control fitting. The following operation-caused work must have a final result before success and write that result within the one commit.
+
+| Existing work at 54431da | Conflict with the agreed boundary |
+|---|---|
+| `applyBody` at 2790, `watchBars` at 5822 and bar/status/navigation fitting at 5599, 5641 and 5744 | Frames after windows-change alter compression, labels, overflow and toast clearance. |
+| Dock fitting at 773, menu positioning at 851 and group observation at 1195 | A frame/timer race refits labels and overflow; later selected-tab scrollIntoView is a visible scroll adjustment. |
+| Status fitting at 3503 through 3545 | Observer-driven compact changes can close popovers and focus a header after success. |
+| Dock groups at 1004/1277 and splitters at 2135 | Rendering depends on live measurements and shared room/rail normalization. |
+| Metadata/child observers at 6330 through 6379 | Commit-created mutations schedule redraw/refit echoes; callback lateness does not make them independent environmental events. |
+| `commitSoon` at 3092 and history retry at 3083 | Delayed address completion or retry must not reapply geometry or announce another successful change. |
+| Gesture/splitter previews at 1077, 2243, 4482 and 4514 | Live transforms, pane previews and old-snapshot cancellation move retained surfaces before final intent commits. |
+| Peek dismissal at 540 through 565 | A deferred task and fallback timer currently separate mutation from apply. They cannot define the new transaction boundary. |
+
+The recommended next design extracts one value-producing final presentation plan consumed by rendering and fitting. Its versioned inputs must include final chrome/tab/overflow/scroll/focus decisions and stable measured metrics. An independent projection engine is excluded. Operation-induced observer echoes must consume that committed plan without corrective writes. Independent viewport, font, image, CSS or host-policy changes invalidate pending inputs and remain separate environmental work; causality is determined from input versions/values rather than frame count or delivery timing.
+
+The measurement contract is unresolved for CSS-dependent new labels, tabs and shell content. Detached transcript construction alone cannot establish their final connected metrics. The design must identify supported deterministic metrics and a documented measurement boundary, or obtain an explicit restriction on supported chrome configurations. No hidden live mutation, guessed refit count or waiting until settled after showing intermediate state is accepted as a solution.
+
+Gestures also need an agreed interaction policy. A ghost/outline can represent intent without moving retained windows, but it is additional visible preview UI and requires explicit design agreement. Reusing today's live previews would violate the rule. Required history-write failure handling and unexpected commit-stage failure recovery also remain open; neither may claim successful atomic completion and silently reapply later.
+
+This expands the internal design scope beyond the earlier collector-plus-renderer recommendation. It grants no implementation authority and does not relax the successful-commit rule. The source extraction/measurement plan and its feasibility review must precede an implementation estimate.
 
 ## Remaining decisions and review gates
 
