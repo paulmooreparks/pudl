@@ -8,7 +8,7 @@ The extension will use the existing `pudlWindows.prepare(context)` callback. It 
 
 Under the supported staged DOM and stable-geometry contract, preparation leaves committed arrangement, PUDL-owned geometry and adopted window nodes unchanged while it is pending or fails. The agreed ownership boundary permits native focus, selection and real viewport changes during the wait. PUDL must not introduce its own movement in response to pending or failed work or restore obsolete geometry afterward. The contract also accounts for scrolling, close vetoes, URL/history and completion signals, including another request arriving before the first finishes. Startup remains under the host's startup hold.
 
-The successful commit rule is agreed: nothing moves except that requested change. It is applied once and atomically, with no intermediate states before it and no follow-up adjustment after it. Failure, cancellation and stale completion leave everything as it was. This rule governs PUDL-owned effects; it does not reverse independent native input or environmental changes. One successful open, raise, dock or tab-switch commit is permitted after preparation. Deferred PUDL geometry corrections are not part of that permitted commit.
+The successful behavior is defined by synchronous equivalence. A change after asynchronous preparation must look exactly like the same change made synchronously today. Preparation may add no movement of its own, with no intermediate state while pending, no reveal flicker and nothing on failure, cancellation or stale completion. Existing post-change settling that happens identically in the synchronous path is outside issue #74. One requested successful change is permitted after preparation; independent native input and environmental changes are not reversed. This clarification replaces the earlier literal prohibition of every post-commit presentation adjustment.
 
 No asynchronous runtime build starts until the transcript store has actually landed and the extension contract is agreed. The planned store date is not evidence of landing. Design investigation can proceed independently of that implementation dependency.
 
@@ -57,7 +57,7 @@ The settled helper tracks queued frames, timers and resize deliveries. A pending
 
 The proposed transaction contains a copied arrangement plus peek, exposure, focus/menu outcome, close reasons and history intent. PUDL must determine the required preparation set before operation-owned mutations, prepare that set, revalidate the committed-state generation and target identities, then apply the proposal synchronously. A synchronous preparation result should keep the immediate path.
 
-This transaction model is a recommendation. The ownership and single-commit rules are agreed, but the presentation-planning feasibility gate below remains unresolved. The model does not promise rollback of arbitrary host callback effects or physical browser viewport changes.
+This transaction model is a recommendation under the agreed synchronous-equivalence rule. It adds preparation before the existing successful operation boundary without authorizing intermediate preparation effects or rollback of arbitrary host callback effects and physical viewport changes.
 
 | Situation | Proposed outcome |
 |---|---|
@@ -80,7 +80,7 @@ The existing callback mutates the actual element. Merely accepting a promise can
 
 Exposure cannot use `shown()` unchanged because that predicate excludes partially visible floating windows. Candidate exposure must account for partial occlusion and peek dismissal without mutating the globals used by current visibility helpers.
 
-Native focus has already changed when focusin runs, and input defaults cannot be suspended across an await. The agreed ownership boundary therefore excludes independent native focus/selection and real viewport changes. It prohibits PUDL from adding its own intermediate or follow-up movement.
+Native focus has already changed when focusin runs, and input defaults cannot be suspended across an await. The agreed ownership boundary therefore excludes independent native focus/selection and real viewport changes. Preparation cannot add movement; existing successful synchronous presentation behavior remains the comparison baseline.
 
 The design must define terminal results for command APIs and delegated actions, listener reentrancy, family/close-all atomicity, and completion/settled behavior. The host must configure a finite total operation budget covering loading and preparation. PUDL supplies no default number.
 
@@ -94,7 +94,7 @@ Exposure collection needs copied arrangement, explicit stack and family order, d
 
 Potential exposure includes a positive body area gained by a partially occluded floating window, dock selection, rail opening or dismissal, and survivors uncovered by close, minimize or undock. A collapsed title or tab alone does not expose its body. New adoption still requires preparation even when its body is initially hidden.
 
-An exact rectangle calculation would require a single value-producing layout planner shared with rendering. Custom transforms, transparency, external overlays and content-dependent geometry would still require conservative preparation. A broad collector can avoid exact exposure calculation, but cannot make the existing renderer satisfy the single-commit rule. Final presentation planning is separately required by the feasibility findings below. The collector makes no exact screen-pixel visibility claim and must not grow into a second layout engine.
+An exact rectangle calculation would require a single value-producing layout planner shared with rendering. Custom transforms, transparency, external overlays and content-dependent geometry would still require conservative preparation. The proposed broad collector avoids that refactor while preserving the existing successful renderer as the synchronous baseline. It makes no exact screen-pixel visibility claim and must not grow into a second layout engine.
 
 Documented browser behavior limits the input guarantee:
 
@@ -155,7 +155,7 @@ The following shape is recommended for review. These choices remain proposals un
 | Concern | Recommended contract | Cost or boundary |
 |---|---|---|
 | Exposure collection | One central collector prepares a conservative set of potentially exposed retained bodies. It may narrow a local floating raise or fixed-pane tab change only when committed measurements prove that no shared layout, parent, policy or peek dependency changes. | A general close can prepare all 37 survivors in a 38-window workspace; a general dock or restore operation can prepare all 38. These are bounds, not measured costs. |
-| Layout implementation | Exposure collection remains conservative, but the agreed successful boundary requires one final presentation plan shared with rendering/fitting. | Reusing the existing renderer unchanged is blocked. The plan must include final chrome, dock/tab scrolling, geometry and focus; its measurement contract is still unresolved. |
+| Layout implementation | Conservative exposure collection gates preparation before the existing successful renderer. | Async success must match the same synchronous operation frame by frame. Eliminating pre-existing renderer settling belongs to a separate issue. |
 | Preparation registration | Explicit staged mode extends the same prepare callback. Legacy registration retains the released synchronous adoption-only behavior. | Consumers migrate their content builder before using asynchronous mounted preparation. |
 | Staging | The actual window remains the identity object. An empty fragment supplies children for one unique descendant marker inside the retained body. Applet wrapper ancestors are retained. | Geometry-owned windows are supported. Content-sized replacement requires a later measurement contract. Mixed staged/legacy window selection and lifecycle migration still need specification. |
 | Retained content | An explicit unchanged result preserves a valid mounted generation. An explicit invalidation operation marks host data or disposal changes without deleting the retained surface. | Every collected target is consulted; readiness cannot be cached permanently by key. A host must cheaply identify an unchanged generation for broad collection to be practical. |
@@ -206,34 +206,23 @@ The new entry is execute(command, args, { signal }). The table proposes strict o
 
 The table is a proposed new-entry contract, not a claim that today's positional APIs already enforce these types. Metadata operations need no execute name merely because they mutate data, but any change affecting reserved metrics, content identity or policy invalidates a pending proposal. Reload/update/body replacement cannot bypass the staged lifecycle. Replacement permission remains distinct from close permission; adding a replace veto would be a separate behavior change.
 
-## Feasibility gate for the single successful commit
+## Synchronous-equivalence acceptance boundary
 
-The released renderer cannot yet satisfy the agreed no-intermediate/no-follow-up rule by adding only an operation gate and conservative collector. Stable transcript/body geometry does not eliminate deferred shell and control fitting. The following operation-caused work must have a final result before success and write that result within the one commit.
+The source audit found deferred toolbar/status compression, dock-tab overflow, selected-tab scrolling and observer-driven fitting in the released renderer. These also occur after synchronous operations. Issue #74 preserves that baseline rather than eliminating all deferred presentation work. A single final presentation plan shared with fitting/rendering is a separate design and priority decision, not a dependency of asynchronous preparation.
 
-| Existing work at 54431da | Conflict with the agreed boundary |
-|---|---|
-| `applyBody` at 2790, `watchBars` at 5822 and bar/status/navigation fitting at 5599, 5641 and 5744 | Frames after windows-change alter compression, labels, overflow and toast clearance. |
-| Dock fitting at 773, menu positioning at 851 and group observation at 1195 | A frame/timer race refits labels and overflow; later selected-tab scrollIntoView is a visible scroll adjustment. |
-| Status fitting at 3503 through 3545 | Observer-driven compact changes can close popovers and focus a header after success. |
-| Dock groups at 1004/1277 and splitters at 2135 | Rendering depends on live measurements and shared room/rail normalization. |
-| Metadata/child observers at 6330 through 6379 | Commit-created mutations schedule redraw/refit echoes; callback lateness does not make them independent environmental events. |
-| `commitSoon` at 3092 and history retry at 3083 | Delayed address completion or retry must not reapply geometry or announce another successful change. |
-| Gesture/splitter previews at 1077, 2243, 4482 and 4514 | Live transforms, pane previews and old-snapshot cancellation move retained surfaces before final intent commits. |
-| Peek dismissal at 540 through 565 | A deferred task and fallback timer currently separate mutation from apply. They cannot define the new transaction boundary. |
+Matched fixtures must compare the same requested operation with the same initial arrangement, content payload, chrome, environment and focus intent. The synchronous path receives ready content immediately. The asynchronous path first holds preparation unresolved, then releases the same content. Capture frame-by-frame visual and state records, aligned to the requested change rather than absolute wall-clock delay. Compare the reveal and subsequent settling against the synchronous path without skipping additional async-only intermediate states. The plan must preserve complete recordings and explain any capture limitation rather than claim unseen frames were verified.
 
-The recommended next design extracts one value-producing final presentation plan consumed by rendering and fitting. Its versioned inputs must include final chrome/tab/overflow/scroll/focus decisions and stable measured metrics. An independent projection engine is excluded. Operation-induced observer echoes must consume that committed plan without corrective writes. Independent viewport, font, image, CSS or host-policy changes invalidate pending inputs and remain separate environmental work; causality is determined from input versions/values rather than frame count or delivery timing.
+While held, assert unchanged PUDL-owned nodes, content, arrangement, geometry, scroll and selection at mutation boundaries and rendered frames. Failure, cancellation and stale completion must add no reveal, fallback navigation, focus or corrective movement. On success, the first reveal contains prepared content and the subsequent visual sequence must match synchronous behavior. A later independent environmental change remains a separate input in both paths. Frame counts or presumed browser scheduling are test observations, never runtime readiness conditions.
 
-The measurement contract is unresolved for CSS-dependent new labels, tabs and shell content. Detached transcript construction alone cannot establish their final connected metrics. The design must identify supported deterministic metrics and a documented measurement boundary, or obtain an explicit restriction on supported chrome configurations. No hidden live mutation, guessed refit count or waiting until settled after showing intermediate state is accepted as a solution.
+Cover open, raise, dock, tab/switcher, rail opening/dismissal, close-exposed survivors, address/Back restoration and the gesture-entry routes that can reveal content. Existing previews may proceed only after their preparation gate succeeds, under the same interaction policy as the synchronous baseline. Waiting preparation cannot move retained windows. Exact handling when the pointer is released before readiness remains a design decision; no replay of trusted native events is assumed.
 
-Gestures also need an agreed interaction policy. A ghost/outline can represent intent without moving retained windows, but it is additional visible preview UI and requires explicit design agreement. Reusing today's live previews would violate the rule. Required history-write failure handling and unexpected commit-stage failure recovery also remain open; neither may claim successful atomic completion and silently reapply later.
-
-This expands the internal design scope beyond the earlier collector-plus-renderer recommendation. It grants no implementation authority and does not relax the successful-commit rule. The source extraction/measurement plan and its feasibility review must precede an implementation estimate.
+The separate renderer proposal will retain the audit of bar fitting, dock/status observers, selected-tab scrolling, generation-aware invalidation, gesture previews and history retry. It requires its own estimate and priority decision. The issue #74 reviewable-design target remains 2 December 2026 at 17:00 Asia/Singapore.
 
 ## Remaining decisions and review gates
 
 Consumer review accepts descendant content markers under retained applet wrappers, geometry-owned chat windows and cheap unchanged-generation comparisons with empty fragments. The consumer's final frontend confirmation remains pending. Native focus/selection and real viewport changes are outside PUDL's retention ownership. The host owns feedback, required finite deadline configuration, invalidation and disposal. These decisions do not approve the remaining API or runtime implementation.
 
-One successful requested commit is permitted after preparation, with no intermediate state or follow-up adjustment. Cancelled, failed or stale work causes no PUDL-owned movement or compensating restoration. The exact command/event/lifecycle schema, mixed staged/legacy window selection, replacement permission and close-veto migration rules still need final review.
+One successful requested change is permitted after preparation and must look exactly like its current synchronous counterpart. Preparation adds no movement or pending intermediate state; cancelled, failed or stale work causes no PUDL-owned movement or compensating restoration. Existing identical synchronous settling is outside scope. The exact command/event/lifecycle schema, mixed staged/legacy window selection, replacement permission and close-veto migration rules still need final review.
 
 The source review rules out legacy-result mapping and recommends the explicit content marker and refusal/migration boundary above. The exact command argument table, operation-event schema and installed-generation lifecycle remain contract gaps for the next revision. This draft is suitable for review of the consumer tradeoffs; it is not an approved implementation contract.
 
@@ -244,7 +233,7 @@ The acceptance plan uses one unchanged revision across Chromium, Firefox and Web
 | Legacy compatibility and staged migration | Existing non-staged bool/void/result behavior remains intact. Unsupported staged legacy calls invoke no preparation and never navigate. Migrated taskbar/applet/action routes distinguish completion from acceptance. |
 | Startup configuration | Initial authored, default and address adoption accept synchronous staged content under the host hold. A startup thenable fails without enabling asynchronous initialization. |
 | Explicit and implicit exposure | Partial floating uncover, multiple survivors, dock/tab changes, rail dismissal, gesture proposals and traversal reach the same collector before operation-owned mutation. |
-| Pending, failure and successful installation | Pending/failure preserves retained children and operation-owned geometry. Success replaces only agreed children, retains shell/control identity and emits lifecycle notifications after committed state. |
+| Pending, failure and successful installation | Pending/failure preserves retained children and operation-owned geometry. Success replaces only agreed children and retains shell/control identity. Frame-by-frame async reveal/settling matches the same synchronous change with no additional preparation effects. |
 | Cancellation, timeout and supersession | Reverse completion, never-settling and abort-ignoring work settles callers once, releases busy state and causes no stale DOM, history, focus or failure feedback. |
 | Duplicate cancellation | One caller can abort while another succeeds. Different placement, focus and history intents do not merge. |
 | Generations and resources | Host invalidation, callback replacement, rekey/removal and late acquisition invalidate or clean up the appropriate attempt. Valid unchanged editor content retains identity. Caller abort after commit and invalidation cannot dispose retained installed resources. |
