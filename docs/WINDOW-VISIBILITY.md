@@ -10,6 +10,8 @@ Targets and occluders have separate eligibility. A minimised legacy dock's paint
 
 PUDL clips occluders to their own supported clipping ancestors before subtraction. Supported ancestors have rectangular overflow clipping on either axis. The visual viewport supplies the viewport rectangle when `VisualViewport` is available; its offsets and dimensions use layout-viewport CSS coordinates. Otherwise PUDL uses the layout viewport.
 
+Unsupported coordinate conversions use rendered outer bounds for targets, including the layer, rather than combining transformed positions with untransformed client dimensions. An extended or unparsed `overflow-clip-margin` cannot shrink a target's potential exposure. Such a clipping ancestor also prevents opaque coverage proof, so ignoring its uncertain clip cannot enlarge a claimed opaque region.
+
 This contract excludes native application occlusion, document attention, menus and nonwindow overlays. A visible result does not establish that a person is looking at the window or that applet content has loaded. `visible: true` includes conservative uncertainty and can retain a fully covered window when the paint model cannot prove coverage. Unsupported shapes or translucent paint never justify a false result through guessed coverage.
 
 PUDL proves opaque regions using computed fully opaque supported RGB background colors, `background-clip: border-box`, and supported corner radii in pixels or percentages. Two inscribed rectangular bands omit the corner arcs. Unreduced radii underclaim coverage when CSS reduces overlapping corners. The same primitive applies to the direct content body, bounded by its shell. Every ancestor must have full opacity and supported normal composition. Masks, clip paths, unsupported transforms, filters, backdrop filters, blending and unparsed paint or radius values omit the affected occluder. A rounded overflow clipping ancestor also omits the occluder rather than reclaiming its transparent corners. Unsupported target geometry retains a conservative outer bound and cannot establish hidden content by subtraction.
@@ -44,6 +46,8 @@ if (current.ready && current.visible) resumeTranscript('chat');
 ## Scheduling and cost
 
 Managed geometry and identity changes, built-in move/resize, fitting, viewport changes, relevant clipping-ancestor scroll and geometry observations schedule coalesced work. PUDL does not poll, debounce with timers or continuously request animation frames. Once geometry settles, no visibility work runs until an input changes or a consumer queries.
+
+Delivery rechecks the complete map after a callback because a callback can grow a content-sized window before resize observation runs. Initial delivery cost therefore includes a complete measurement per delivered baseline. The focused workload records that finite cost separately from idle and mark-update measurements.
 
 Inner content scrolling, streamed transcript child mutations and marks, counts or status changes do not independently request a complete geometry pass. Geometry-bearing nodes and ancestors are observed without treating every descendant mutation as geometry invalidation. A query reads current DOM geometry; neither readiness nor notification claims that arbitrary browser layout has permanently settled.
 

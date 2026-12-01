@@ -22,6 +22,12 @@
   </div>
   <script>
     const params = new URLSearchParams(location.search);
+    window.visibilityGeometryReads = 0;
+    const originalBounds = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      if (this.matches('.win, .win-body')) visibilityGeometryReads++;
+      return originalBounds.call(this);
+    };
     const count = Number(params.get('count')) || 4;
     const layer = document.querySelector('.win-layer');
     const keys = Array.from({ length: count }, (_, i) => i < 4 ? ['a', 'b', 'c', 'd'][i] : 'chat' + i);
@@ -52,5 +58,11 @@
     };
   </script>
   <script src="../../dist/pudl-windows.js"></script>
+  <script>
+    pudlWindowsReady.then(() => {
+      window.initialVisibilityCost = { restorationReads: visibilityGeometryReads, started: performance.now() };
+      visibilityGeometryReads = 0;
+    });
+  </script>
 </body>
 </html>

@@ -196,6 +196,10 @@
     return exposureRect(Math.max(a.left, b.left), Math.max(a.top, b.top), Math.min(a.right, b.right), Math.min(a.bottom, b.bottom));
   }
   function positiveExposure(r) { return r.right > r.left && r.bottom > r.top; }
+  function uncertainExposureClip(css) {
+    return (css.overflowX === 'clip' || css.overflowY === 'clip') && css.overflowClipMargin &&
+      !/^(?:padding-box\s+)?0px$/.test(css.overflowClipMargin);
+  }
   function exposureRadius(value, span) {
     if (!/^(?:\d+(?:\.\d*)?|\.\d+)(px|%)$/.test(value)) return null;
     return parseFloat(value) * (value.endsWith('%') ? span / 100 : 1);
@@ -247,6 +251,7 @@
       var style = getComputedStyle(n);
       if (style.opacity !== '1' || !supportedExposureEffects(n, style)) return [];
       if (n !== el && (/^(auto|scroll|hidden|clip)$/.test(style.overflowX) || /^(auto|scroll|hidden|clip)$/.test(style.overflowY))) {
+        if (uncertainExposureClip(style)) return [];
         var parentRadii = exposureRadii(style, n.getBoundingClientRect());
         if (!parentRadii || parentRadii.some(function (r) { return r.x > 0 || r.y > 0; })) return [];
       }
@@ -266,12 +271,13 @@
   }
   function clippedExposure(el, rect, nodes) {
     var result = intersectExposure(rect, viewportExposure());
-    result = intersectExposure(result, clientExposure(layer));
+    if (!uncertainExposureClip(getComputedStyle(layer))) result = intersectExposure(result, uncertainExposure(layer) ? layer.getBoundingClientRect() : clientExposure(layer));
     for (var n = el; n; n = n.parentElement) {
       nodes.add(n);
       var css = getComputedStyle(n);
       if (n.hidden || css.display === 'none' || css.visibility === 'hidden' || css.visibility === 'collapse') return exposureRect(0, 0, 0, 0);
       if (n === el) continue;
+      if (uncertainExposureClip(css)) continue;
       var box = uncertainExposure(n) ? n.getBoundingClientRect() : clientExposure(n);
       if (/^(auto|scroll|hidden|clip)$/.test(css.overflowX)) { result.left = Math.max(result.left, box.left); result.right = Math.min(result.right, box.right); }
       if (/^(auto|scroll|hidden|clip)$/.test(css.overflowY)) { result.top = Math.max(result.top, box.top); result.bottom = Math.min(result.bottom, box.bottom); }
@@ -6709,7 +6715,7 @@
        before it acts, since the page may have resized the layer earlier
        in the same task. The reports, which a page may ask for every window
        while it draws a menu, keep the reading. */
-    var REPORTS = ['menuCommands', 'effectivePlacement', 'shown', 'seen', 'state', 'top', 'isOpen', 'detailOf', 'iconOf', 'switcherKeys', 'shareURL', 'taskbarState', 'dockPresentation', 'group'];
+    var REPORTS = ['menuCommands', 'effectivePlacement', 'visibility', 'shown', 'seen', 'state', 'top', 'isOpen', 'detailOf', 'iconOf', 'switcherKeys', 'shareURL', 'taskbarState', 'dockPresentation', 'group'];
     Object.keys(window.pudlWindows).forEach(function (name) {
       var fn = window.pudlWindows[name];
       if (name === 'prepare' || typeof fn !== 'function' || REPORTS.indexOf(name) >= 0) return;

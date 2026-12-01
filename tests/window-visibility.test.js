@@ -24,6 +24,11 @@ const { finishRegression } = require('./regression-cleanup');
       const result = await read(key); evidence.push({ label, key, result });
       assert.equal(result.ready, true, label); assert.equal(result.visible, expected, label);
     };
+    const eventOnly = async (key, expected) => {
+      await page.waitForFunction(({ key, expected }) => visibilityEvents.some(e => e.key === key && e.visible === expected), { key, expected });
+      await settled(page);
+    };
+    const clearEvents = () => page.evaluate(() => { visibilityEvents.length = 0; });
 
     let release, started;
     const held = new Promise(resolve => { release = resolve; });
@@ -200,6 +205,80 @@ const { finishRegression } = require('./regression-cleanup');
     await visible('a', false, 'cancelled live move reconciles coverage');
     console.log('PASS built-in move transform and cancellation use rendered geometry');
 
+    await ready();
+    await setup(() => fixtureBox('a', 800, 100, 150, 200)); await settled(page); await clearEvents();
+    await page.setViewportSize({ width: 750, height: 850 });
+    await eventOnly('a', false);
+    await clearEvents(); await page.setViewportSize({ width: 1200, height: 850 }); await eventOnly('a', true);
+    console.log('PASS viewport notifications do not require query-driven refresh');
+
+    await setup(() => fixtureBox('a', 300, 100, 150, 200)); await settled(page); await clearEvents();
+    await page.evaluate(() => { document.querySelector('#workspace').style.width = '250px'; });
+    await eventOnly('a', false);
+    await clearEvents(); await page.evaluate(() => document.querySelector('#workspace').removeAttribute('style')); await eventOnly('a', true);
+    await page.evaluate(() => {
+      const workspace = document.querySelector('#workspace'), scroller = document.createElement('div');
+      scroller.id = 'clip-scroll'; scroller.style.cssText = 'width:1000px;height:400px;overflow:auto'; workspace.before(scroller); scroller.appendChild(workspace);
+    });
+    await read('a'); await settled(page); await clearEvents();
+    const ancestorScroll = await page.evaluate(() => { const node = document.querySelector('#clip-scroll'); node.scrollTop = 300; return { height: node.scrollHeight, client: node.clientHeight, top: node.scrollTop }; });
+    evidence.push({ ancestorScroll }); assert.ok(ancestorScroll.height > ancestorScroll.client); assert.ok(ancestorScroll.top > 0);
+    await eventOnly('a', false);
+    console.log('PASS ancestor attribute and real clipping-scroll notifications need no query');
+
+    await ready();
+    await setup(() => {
+      fixtureBox('a', 350, 100, 100, 200); const b = fixtureBox('b', 100, 100, 200, 250);
+      b.style.removeProperty('width'); b.style.setProperty('--win-w', '.2'); pudlWindows.raise('b');
+    }); await settled(page); await clearEvents();
+    const resizeHandle = await page.locator('[data-win="b"] .win-rh[data-edge="e"]').boundingBox();
+    assert.ok(resizeHandle);
+    await page.mouse.move(resizeHandle.x + resizeHandle.width / 2, resizeHandle.y + resizeHandle.height / 2); await page.mouse.down();
+    await page.mouse.move(resizeHandle.x + 100, resizeHandle.y + resizeHandle.height / 2, { steps: 4 });
+    await eventOnly('a', false);
+    await page.keyboard.press('Escape'); await page.mouse.up(); await settled(page);
+    console.log('PASS live resize delivers coverage changes before release without a query');
+
+    await ready();
+    await setup(() => {
+      fixtureBox('a', 400, 100, 100, 100); const b = fixtureBox('b', 100, 100, 100, 100);
+      b.setAttribute('data-win-size', 'content'); b.style.removeProperty('width'); b.style.removeProperty('height');
+      b.querySelector('.win-body').innerHTML = '<div id="growing" style="width:100px;height:100px">Content</div>';
+    }); await settled(page); await clearEvents();
+    await page.evaluate(() => { const content = document.querySelector('#growing'); content.style.width = '500px'; content.style.height = '250px'; });
+    await eventOnly('a', false);
+    console.log('PASS content-sized growth produces a notification through observed geometry');
+
+    await ready();
+    await setup(() => {
+      fixtureBox('a', 1100, 400, 100, 100); fixtureBox('c', 1100, 100, 100, 100);
+      const b = fixtureBox('b', 100, 100, 100, 100); b.setAttribute('data-win-size', 'content'); b.style.removeProperty('width'); b.style.removeProperty('height');
+      b.querySelector('.win-body').innerHTML = '<div id="listener-growth" style="width:100px;height:100px">Content</div>';
+      pudlWindows.raise('b');
+    }); await settled(page);
+    await page.evaluate(() => {
+      visibilityEvents.length = 0;
+      document.querySelector('[data-win="a"]').addEventListener('pudl:window-visibility', event => {
+        if (event.detail.visible) document.querySelector('#listener-growth').style.cssText = 'width:500px;height:250px';
+      }, { once: true });
+      fixtureBox('a', 100, 400, 100, 100); fixtureBox('c', 400, 100, 100, 100);
+    }); await eventOnly('a', true);
+    assert.equal(await page.evaluate(() => visibilityEvents.some(e => e.key === 'c' && e.visible)), false);
+    await visible('c', false, 'listener growth prevents a stale true notification later in the tail');
+    console.log('PASS listener content growth is reconciled before the next tail event');
+
+    await ready(); await page.setViewportSize({ width: 2600, height: 850 });
+    await setup(() => { fixtureBox('a', 600, 100, 200, 200); document.querySelector('#workspace').style.cssText = 'transform:scale(2);transform-origin:0 0'; });
+    await visible('a', true, 'unsupported scaled ancestor cannot under-bound the layer clip');
+    await page.setViewportSize({ width: 1200, height: 850 });
+    await ready();
+    const clipMargin = await page.evaluate(() => CSS.supports('overflow-clip-margin', '100px'));
+    evidence.push({ clipMargin });
+    if (clipMargin) {
+      await setup(() => { fixtureBox('a', 1030, 100, 30, 100); const layer = document.querySelector('[data-win-layer]'); layer.style.overflow = 'clip'; layer.style.overflowClipMargin = '100px'; });
+      await visible('a', true, 'extended overflow clip margin cannot establish a false offscreen result');
+    }
+
     await setup(() => { fixtureBox('a', 100, 100, 200, 200); fixtureBox('b', 500, 100, 200, 200); });
     await settled(page);
     const prior = await read('a');
@@ -255,15 +334,25 @@ const { finishRegression } = require('./regression-cleanup');
 
     await ready('?count=38');
     const workload = await page.evaluate(async () => {
+      const initial = { ...initialVisibilityCost, deliveryReads: visibilityGeometryReads, deliveries: visibilityEvents.length, baselineKeys: new Set(visibilityEvents.map(event => event.key)).size, elapsedMs: performance.now() - initialVisibilityCost.started };
+      document.querySelectorAll('.win-body').forEach(body => { const content = document.createElement('div'); content.className = 'fixture-lines'; body.appendChild(content); });
+      await pudlSettled();
       let reads = 0;
       document.querySelectorAll('.win').forEach(el => { const original = el.getBoundingClientRect.bind(el); el.getBoundingClientRect = () => { reads++; return original(); }; });
       const frames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await frames(); reads = 0; await frames(); const idle = reads; reads = 0;
-      document.querySelectorAll('.win').forEach(el => { el.setAttribute('data-win-count', '27'); el.setAttribute('data-win-state', 'busy'); el.querySelector('.win-body').append(document.createTextNode(' streamed line')); el.querySelector('.win-body').scrollTop = 1; });
+      let scrolled = 0;
+      document.querySelectorAll('.win').forEach(el => {
+        el.setAttribute('data-win-count', '27'); el.setAttribute('data-win-state', 'busy'); const body = el.querySelector('.win-body');
+        body.append(document.createTextNode(' streamed line')); body.scrollTop = 1;
+        if (body.scrollHeight > body.clientHeight && body.scrollTop > 0) scrolled++;
+      });
       await frames();
-      return { count: pudlWindows.state().open.length, idle, marksAndStreaming: reads };
+      return { count: pudlWindows.state().open.length, initial, scrolled, idle, marksAndStreaming: reads };
     });
     evidence.push({ workload }); assert.equal(workload.count, 38); assert.equal(workload.idle, 0); assert.equal(workload.marksAndStreaming, 0);
+    assert.equal(workload.scrolled, 38); assert.equal(workload.initial.baselineKeys, 38); assert.ok(workload.initial.deliveries >= 38);
+    assert.ok(Number.isFinite(workload.initial.elapsedMs)); assert.ok(Number.isSafeInteger(workload.initial.deliveryReads) && workload.initial.deliveryReads > 0);
     assert.deepEqual(errors, []);
     console.log('PASS 38 mounted windows remain idle through marks and transcript updates');
   } catch (error) { primary = error; throw error; }
