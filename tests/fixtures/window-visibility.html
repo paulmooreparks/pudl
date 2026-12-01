@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Window content visibility</title>
+  <link rel="stylesheet" href="../../dist/pudl.css">
+  <link rel="stylesheet" href="../../dist/pudl-windows.css">
+  <link rel="stylesheet" href="../../dist/pudl-skin-gel.css">
+  <link rel="stylesheet" href="../../dist/pudl-skin-glass.css">
+  <script src="../../dist/pudl-settle.js"></script>
+  <style>
+    body { margin: 0; }
+    .win-host { position: relative; width: 1000px; height: 700px; }
+    .win-body { min-width: 0; }
+    .fixture-lines { height: 1200px; }
+  </style>
+</head>
+<body>
+  <div class="win-host" id="workspace">
+    <div class="win-layer" data-win-layer data-win-src="/tests/fixtures/window-visibility-{key}.html" data-win-pane="off"></div>
+  </div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const count = Number(params.get('count')) || 4;
+    const layer = document.querySelector('.win-layer');
+    const keys = Array.from({ length: count }, (_, i) => i < 4 ? ['a', 'b', 'c', 'd'][i] : 'chat' + i);
+    layer.setAttribute('data-win-default', keys.concat(params.has('pending') ? ['remote'] : []).join(','));
+    keys.forEach((key, i) => {
+      const win = document.createElement('section');
+      win.className = 'win'; win.setAttribute('data-win', key);
+      win.style.cssText = '--win-x:' + (i % 5 * .15) + ';--win-y:' + (Math.floor(i / 5) % 4 * .15) + ';--win-w:.4;--win-h:.4';
+      win.innerHTML = '<header class="win-head"><h2 class="win-title">' + key + '</h2><nav class="win-chrome"><a class="win-btn" data-win-action="close" href="?" aria-label="Close"></a></nav></header><div class="win-body"><p>Invented transcript ' + key + '</p></div>';
+      layer.appendChild(win);
+    });
+    window.visibilityEvents = [];
+    if (params.has('fail-prepare')) window.pudlWindows = { prepare(context) { if (context.reason === 'restore' && context.key === 'remote') throw new Error('visibility fixture restore failure'); } };
+    document.addEventListener('pudl:window-visibility', event => visibilityEvents.push({ ...event.detail, connected: event.target.isConnected, targetKey: event.target.getAttribute('data-win') }));
+    window.fixtureBox = function (key, x, y, w, h) {
+      const el = document.querySelector('.win[data-win="' + key + '"]');
+      Object.entries({ left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', 'min-width': '0', 'min-height': '0', 'max-width': 'none', 'max-height': 'none', padding: '0', border: '0', 'border-radius': '0', background: 'rgb(245, 245, 245)' }).forEach(([name, value]) => el.style.setProperty(name, value, 'important'));
+      const head = el.querySelector('.win-head');
+      head.style.cssText = 'height:32px;min-height:32px;flex:0 0 32px;padding:0;border:0';
+      const body = el.querySelector('.win-body');
+      body.style.cssText = 'padding:0;border:0;border-radius:0;min-height:0;flex:1;background:transparent';
+      return el;
+    };
+    window.fixtureReset = function () {
+      pudlWindows.restoreAll();
+      Object.keys(pudlWindows.state().place).forEach((key, i) => fixtureBox(key, 1100 + i * 5, 0, 200, 200));
+      ['a', 'b', 'c', 'd'].forEach(key => pudlWindows.raise(key));
+    };
+  </script>
+  <script src="../../dist/pudl-windows.js"></script>
+</body>
+</html>

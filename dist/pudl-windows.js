@@ -180,6 +180,219 @@
   var dockPeek = {};
   var dockRoles = new WeakMap();
 
+  /* Content exposure is independent of shown()/window-seen. Queries read a
+     complete current map; delivery has its own baselines (WINDOW-VISIBILITY.md). */
+  var exposureReady = false, exposureRevision = 0, exposureFrame = 0, exposureEpoch = 0;
+  var exposureMap = new Map(), exposureDelivered = new WeakMap(), exposureNodes = new Set();
+  var exposureResize = null, exposureMutations = null;
+  var exposureTranslations = new WeakMap();
+  function invalidateExposure() {
+    exposureEpoch++;
+    if (!exposureReady || exposureFrame) return;
+    exposureFrame = requestAnimationFrame(deliverExposure);
+  }
+  function exposureRect(left, top, right, bottom) { return { left: left, top: top, right: right, bottom: bottom }; }
+  function intersectExposure(a, b) {
+    return exposureRect(Math.max(a.left, b.left), Math.max(a.top, b.top), Math.min(a.right, b.right), Math.min(a.bottom, b.bottom));
+  }
+  function positiveExposure(r) { return r.right > r.left && r.bottom > r.top; }
+  function exposureRadius(value, span) {
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)(px|%)$/.test(value)) return null;
+    return parseFloat(value) * (value.endsWith('%') ? span / 100 : 1);
+  }
+  function exposureRadii(css, box) {
+    if (css.cornerShape && css.cornerShape !== 'round') return null;
+    var values = [css.borderTopLeftRadius, css.borderTopRightRadius, css.borderBottomRightRadius, css.borderBottomLeftRadius];
+    var radii = values.map(function (value) {
+      var pair = value.trim().split(/\s+/), x = exposureRadius(pair[0], box.right - box.left), y = exposureRadius(pair[1] || pair[0], box.bottom - box.top);
+      return pair.length <= 2 && x != null && y != null ? { x: x, y: y } : null;
+    });
+    return radii.every(Boolean) ? radii : null;
+  }
+  function supportedExposureEffects(el, css) {
+    var transform = css.transform;
+    return (!transform || transform === 'none' || (exposureTranslations.get(el) === el.style.transform && !!el.style.transform)) &&
+      (!css.translate || css.translate === 'none') && (!css.rotate || css.rotate === 'none') && (!css.scale || css.scale === 'none') &&
+      (!css.perspective || css.perspective === 'none') && (!css.filter || css.filter === 'none') &&
+      (!css.backdropFilter || css.backdropFilter === 'none') && (!css.webkitBackdropFilter || css.webkitBackdropFilter === 'none') &&
+      (!css.clipPath || css.clipPath === 'none') && (!css.clip || css.clip === 'auto') &&
+      (!css.maskImage || css.maskImage === 'none') && (!css.webkitMaskImage || css.webkitMaskImage === 'none') &&
+      (!css.maskBorderSource || css.maskBorderSource === 'none') &&
+      (!css.animationName || css.animationName.split(',').every(function (v) { return v.trim() === 'none'; })) &&
+      (!css.mixBlendMode || css.mixBlendMode === 'normal') && (!css.backgroundBlendMode || css.backgroundBlendMode.split(',').every(function (v) { return v.trim() === 'normal'; }));
+  }
+  function uncertainExposure(el) {
+    for (var n = el; n; n = n.parentElement) if (!supportedExposureEffects(n, getComputedStyle(n))) return true;
+    return false;
+  }
+  /* Recognize documented computed opaque RGB forms. Other serializations
+     remain unknown; unknown paint never supplies an opaque cover. */
+  function opaqueExposureColor(value) {
+    var rgb = /^rgba?\(([^)]+)\)$/.exec(value);
+    if (rgb) {
+      var parts = rgb[1].split(/\s*[,/]\s*|\s+/).filter(Boolean);
+      return parts.length === 3 || (parts.length === 4 && (parts[3] === '1' || parts[3] === '100%'));
+    }
+    var color = /^color\(srgb\s+([^)]*)\)$/.exec(value);
+    if (!color) return false;
+    var alpha = color[1].split('/');
+    return alpha.length === 1 || (alpha.length === 2 && /^(1|100%)$/.test(alpha[1].trim()));
+  }
+  function opaqueExposure(el, nodes) {
+    var css = getComputedStyle(el), box = el.getBoundingClientRect();
+    if (!opaqueExposureColor(css.backgroundColor) || css.backgroundClip !== 'border-box') return [];
+    var radii = exposureRadii(css, box);
+    if (!radii) return [];
+    for (var n = el; n; n = n.parentElement) {
+      var style = getComputedStyle(n);
+      if (style.opacity !== '1' || !supportedExposureEffects(n, style)) return [];
+      if (n !== el && (/^(auto|scroll|hidden|clip)$/.test(style.overflowX) || /^(auto|scroll|hidden|clip)$/.test(style.overflowY))) {
+        var parentRadii = exposureRadii(style, n.getBoundingClientRect());
+        if (!parentRadii || parentRadii.some(function (r) { return r.x > 0 || r.y > 0; })) return [];
+      }
+    }
+    var bands = [exposureRect(box.left, box.top + Math.max(radii[0].y, radii[1].y), box.right, box.bottom - Math.max(radii[2].y, radii[3].y)),
+      exposureRect(box.left + Math.max(radii[0].x, radii[3].x), box.top, box.right - Math.max(radii[1].x, radii[2].x), box.bottom)];
+    return bands.map(function (band) { return clippedExposure(el, band, nodes); }).filter(positiveExposure);
+  }
+  function clientExposure(el) {
+    var r = el.getBoundingClientRect(), x = r.left + el.clientLeft, y = r.top + el.clientTop;
+    return exposureRect(x, y, x + el.clientWidth, y + el.clientHeight);
+  }
+  function viewportExposure() {
+    var v = window.visualViewport;
+    return v ? exposureRect(v.offsetLeft, v.offsetTop, v.offsetLeft + v.width, v.offsetTop + v.height)
+      : exposureRect(0, 0, document.documentElement.clientWidth, document.documentElement.clientHeight);
+  }
+  function clippedExposure(el, rect, nodes) {
+    var result = intersectExposure(rect, viewportExposure());
+    result = intersectExposure(result, clientExposure(layer));
+    for (var n = el; n; n = n.parentElement) {
+      nodes.add(n);
+      var css = getComputedStyle(n);
+      if (n.hidden || css.display === 'none' || css.visibility === 'hidden' || css.visibility === 'collapse') return exposureRect(0, 0, 0, 0);
+      if (n === el) continue;
+      var box = uncertainExposure(n) ? n.getBoundingClientRect() : clientExposure(n);
+      if (/^(auto|scroll|hidden|clip)$/.test(css.overflowX)) { result.left = Math.max(result.left, box.left); result.right = Math.min(result.right, box.right); }
+      if (/^(auto|scroll|hidden|clip)$/.test(css.overflowY)) { result.top = Math.max(result.top, box.top); result.bottom = Math.min(result.bottom, box.bottom); }
+    }
+    return result;
+  }
+  /* Subtract every cover from the surviving pieces. This accounts for a
+     union of covers without sampling points or rounding fractional gaps. */
+  function subtractExposure(pieces, cover) {
+    var next = [];
+    pieces.forEach(function (r) {
+      var hit = intersectExposure(r, cover);
+      if (!positiveExposure(hit)) { next.push(r); return; }
+      [exposureRect(r.left, r.top, r.right, hit.top), exposureRect(r.left, hit.bottom, r.right, r.bottom),
+        exposureRect(r.left, hit.top, hit.left, hit.bottom), exposureRect(hit.right, hit.top, r.right, hit.bottom)].forEach(function (part) {
+        if (positiveExposure(part)) next.push(part);
+      });
+    });
+    return next;
+  }
+  function watchExposure(nodes) {
+    if (nodes.size === exposureNodes.size && Array.from(nodes).every(function (n) { return exposureNodes.has(n); })) return;
+    if (!exposureMutations) exposureMutations = new MutationObserver(exposureRecords);
+    exposureMutations.disconnect();
+    if (window.ResizeObserver && !exposureResize) exposureResize = new ResizeObserver(invalidateExposure);
+    if (exposureResize) exposureResize.disconnect();
+    exposureNodes = nodes;
+    nodes.forEach(function (n) {
+      /* Exact geometry nodes only. Transcript children, marks and status
+         attributes do not invalidate the complete window map. */
+      exposureMutations.observe(n, { attributes: true, attributeOldValue: true });
+      if (exposureResize) exposureResize.observe(n);
+    });
+  }
+  function exposureRecords(records) {
+    if (records.some(function (record) {
+      return !/^data-win-(attention|count|count-label|running|state|lifecycle|state-label|state-detail|progress)$/.test(record.attributeName) &&
+        record.target.getAttribute(record.attributeName) !== record.oldValue;
+    })) invalidateExposure();
+  }
+  function refreshExposure() {
+    if (!exposureReady || renderDepth) return;
+    var nodes = new Set(), shells = [], next = new Map();
+    Object.keys(wins).forEach(function (key) {
+      var el = wins[key], body = el.querySelector(':scope > .win-body');
+      var painted = el.isConnected && state.open.indexOf(key) >= 0 && !isHidden(state, key);
+      var shell = clippedExposure(el, el.getBoundingClientRect(), nodes);
+      if (body) nodes.add(body);
+      var uncertain = !!body && uncertainExposure(body);
+      var target = body ? clippedExposure(body, intersectExposure(uncertain ? body.getBoundingClientRect() : clientExposure(body), el.getBoundingClientRect()), nodes) : exposureRect(0, 0, 0, 0);
+      var entry = { key: key, element: el, visible: false, target: target,
+        eligible: painted && !state.min[key], uncertain: uncertain, rect: shell, z: Number(el.style.zIndex) || 0,
+        opaque: painted ? opaqueExposure(el, nodes).concat(body ? opaqueExposure(body, nodes).map(function (r) { return intersectExposure(r, shell); }).filter(positiveExposure) : []) : [] };
+      next.set(key, entry);
+      if (painted && positiveExposure(shell)) shells.push(entry);
+    });
+    next.forEach(function (entry) {
+      if (!entry.eligible || !positiveExposure(entry.target)) return;
+      if (entry.uncertain) { entry.visible = true; return; }
+      var pieces = [entry.target];
+      shells.forEach(function (cover) {
+        if (cover.z > entry.z) cover.opaque.forEach(function (region) { if (pieces.length) pieces = subtractExposure(pieces, region); });
+      });
+      entry.visible = pieces.length > 0;
+    });
+    var changed = !exposureRevision || next.size !== exposureMap.size;
+    next.forEach(function (entry, key) {
+      var old = exposureMap.get(key);
+      if (!old || old.element !== entry.element || old.visible !== entry.visible) changed = true;
+    });
+    exposureMap = next;
+    if (changed) exposureRevision++;
+    watchExposure(nodes);
+    return changed;
+  }
+  function visibility(key) {
+    if (!exposureReady || renderDepth) return { ready: false, visible: false, revision: exposureRevision };
+    if (refreshExposure()) invalidateExposure();
+    var entry = exposureMap.get(key);
+    return { ready: true, visible: !!(entry && entry.visible), revision: exposureRevision };
+  }
+  function deliverExposure() {
+    exposureFrame = 0;
+    if (!exposureReady || renderDepth) return;
+    refreshExposure();
+    if (exposureMutations) exposureMutations.takeRecords();
+    var revision = exposureRevision, epoch = exposureEpoch, entries = Array.from(exposureMap.values());
+    for (var i = 0; i < entries.length; i++) {
+      var entry = entries[i], prior = exposureDelivered.get(entry.element);
+      if (prior && prior.key === entry.key && prior.visible === entry.visible) continue;
+      if (wins[entry.key] !== entry.element || !entry.element.isConnected) { invalidateExposure(); return; }
+      exposureDelivered.set(entry.element, { key: entry.key, visible: entry.visible });
+      entry.element.dispatchEvent(new CustomEvent('pudl:window-visibility', { bubbles: true, detail: { key: entry.key, visible: entry.visible, revision: revision } }));
+      /* Attribute records can be pending until the microtask checkpoint.
+         Observe them now before allowing an obsolete notification tail. */
+      if (exposureMutations) exposureRecords(exposureMutations.takeRecords());
+      /* A listener may grow a content-sized window without changing an
+         observed attribute. ResizeObserver has not delivered yet. */
+      if (epoch === exposureEpoch && revision === exposureRevision) refreshExposure();
+      if (epoch !== exposureEpoch || revision !== exposureRevision) { invalidateExposure(); return; }
+    }
+  }
+  function initializeExposure() {
+    if (!exposureReady) {
+      exposureReady = true;
+      window.addEventListener('resize', invalidateExposure);
+      window.addEventListener('scroll', invalidateExposure);
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', invalidateExposure);
+        window.visualViewport.addEventListener('scroll', invalidateExposure);
+      }
+      document.addEventListener('scroll', function (event) {
+        /* A body viewport's own scroll moves its contents, not its visible
+           viewport. Only clipping ancestors can move a target rectangle. */
+        if (exposureNodes.has(event.target) && !event.target.matches('.win-body')) invalidateExposure();
+      }, true);
+    }
+    refreshExposure();
+    invalidateExposure();
+  }
+
   /* data-win-dock-tabs shares the side docks; data-win-dock-tabs="all"
      shares the top and bottom docks as well. */
   function sharedDocks() { return !!layer && layer.hasAttribute('data-win-dock-tabs'); }
@@ -1150,6 +1363,7 @@
     finally { leavePolicyRender(success); }
   }
   function renderDockGroupsBody() {
+    invalidateExposure();
     if (!sharedDocks()) return;
     var layout = layoutDockPanes(state), wantedGroups = new Set();
     state.open.forEach(function (k) { if (wins[k]) wins[k].removeAttribute('data-win-dock-pane'); });
@@ -2714,6 +2928,7 @@
     finally { leavePolicyRender(success); }
   }
   function applyBody(st, owner) {
+    invalidateExposure();
     if (taskbarDrag) taskbarDrag.cancel();
     st.taskbarOrder = taskbarKeys(st);
     st.open.forEach(function (k) {
@@ -3219,6 +3434,7 @@
   }
 
   function swapIn(key, fresh) {
+    invalidateExposure();
     var win = wins[key];
     var body = win && win.querySelector('.win-body'), next = fresh && fresh.querySelector('.win-body');
     if (!body || !next) return false;
@@ -4343,6 +4559,7 @@
       /* Listener commands act on the committed restore, rather than causing
          a second adoption from the arrangement that preceded it. */
       staged.forEach(function (k) { if (wins[k] === loaded[k] && loaded[k].isConnected) announceOpen(loaded[k]); });
+      initializeExposure();
       return { status: 'restored' };
     }).finally(finishSync);
   }
@@ -4499,6 +4716,7 @@
       }
       cur = clampPlacement({ mode: 'floating', x: base.x + dx, y: base.y + dy, w: base.w, h: base.h, s: base.s }, r.width, r.height, min);
       el.style.transform = 'translate(' + (cur.x - base.x) * r.width + 'px, ' + (cur.y - base.y) * r.height + 'px)';
+      exposureTranslations.set(el, el.style.transform);
       dockDrop = sized ? null : dockDropAt(key, lastX, lastY);
       showDockDrop(dockDrop);
       var s = sized ? null : snapAt(lastX, lastY, r, outer);
@@ -4530,6 +4748,7 @@
       showDockDrop(null);
       el.classList.remove('win-moving');
       el.style.transform = '';
+      exposureTranslations.delete(el);
       if (ev.type === 'policy') {
         if (moved) {
           suppressClick = true;
@@ -6402,6 +6621,7 @@
        link or button does, the URL and history included, so a project never
        has to click PUDL's own buttons from script. */
     window.pudlWindows = Object.assign(hostAPI, {
+      visibility: visibility,
       open: function (key, opener) { return KEY_RE.test(key) ? open(key, opener || null) : Promise.resolve(openResult(key, 'failed', new Error('Invalid window key'))); },
       replace: function (oldKey, key) { return KEY_RE.test(key) ? replaceWith(oldKey, key, null) : Promise.resolve(openResult(key, 'failed', new Error('Invalid window key'))); },
       rekey: function (oldKey, key, push) { return KEY_RE.test(key) && rekey(oldKey, key, push); },
