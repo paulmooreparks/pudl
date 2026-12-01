@@ -102,6 +102,46 @@ const { finishRegression } = require('./regression-cleanup');
     assert.equal(await page.evaluate(() => pudlWindows.shown('a')), false);
     console.log('PASS union coverage, fractional gaps and existing shown semantics');
 
+    const ordinaryCorner = await page.evaluate(() => CSS.supports('corner-shape', 'superellipse(1)'));
+    evidence.push({ ordinaryCorner });
+    if (ordinaryCorner) {
+      await setup(() => { fixtureBox('a', 100, 100, 200, 200); const b = fixtureBox('b', 100, 100, 200, 200); b.style.cornerShape = 'superellipse(1)'; });
+      await visible('a', false, 'documented round computed equivalence supplies opaque coverage');
+      await page.evaluate(() => { document.querySelector('[data-win="b"]').style.cornerShape = 'bevel'; });
+      await visible('a', true, 'unsupported corner shapes remain conservative');
+    }
+
+    await setup(() => {
+      const a = fixtureBox('a', 300, 100, 200, 200), wrapper = document.createElement('div');
+      wrapper.id = 'containment-clip'; wrapper.style.cssText = 'width:50px;height:50px;overflow:hidden';
+      a.before(wrapper); wrapper.appendChild(a);
+    });
+    await visible('a', true, 'static overflow ancestor outside the containing block does not hide absolute content');
+    await page.evaluate(() => { document.querySelector('#containment-clip').style.position = 'relative'; });
+    await visible('a', false, 'admitted positioned containing block clips absolute content');
+    await page.evaluate(() => { const wrapper = document.querySelector('#containment-clip'), a = wrapper.firstElementChild; wrapper.before(a); wrapper.remove(); });
+    await setup(() => {
+      const a = fixtureBox('a', 100, 100, 200, 200);
+      a.querySelector('.win-body').style.cssText = 'position:fixed;left:400px;top:100px;width:100px;height:100px;background:white';
+    });
+    await visible('a', true, 'uncertain fixed content outside the shell retains potential exposure');
+
+    await setup(() => {
+      const a = fixtureBox('a', 100, 100, 200, 200), body = a.querySelector('.win-body');
+      a.style.visibility = 'hidden'; body.style.visibility = 'visible';
+    });
+    const inherited = await page.evaluate(() => ({ ancestor: getComputedStyle(document.querySelector('[data-win="a"]')).visibility, body: getComputedStyle(document.querySelector('[data-win="a"] > .win-body')).visibility }));
+    evidence.push({ inherited }); assert.deepEqual(inherited, { ancestor: 'hidden', body: 'visible' });
+    await visible('a', true, 'visible content overrides hidden ancestor visibility');
+    await page.evaluate(() => {
+      const body = document.querySelector('[data-win="a"] > .win-body'); body.style.visibility = 'hidden';
+      body.innerHTML = '<p style="visibility:visible">Visible descendant without a transcript scan</p>';
+    });
+    await visible('a', true, 'hidden viewport visibility retains uncertain visible descendants');
+    await page.evaluate(() => { document.querySelector('[data-win="a"]').style.setProperty('display', 'none', 'important'); });
+    await visible('a', false, 'display none remains a proven hidden subtree');
+    await ready();
+
     await setup(() => { fixtureBox('a', 100, 100, 200, 200); fixtureBox('b', 100, 132, 200, 168); });
     await visible('a', false, 'title-only exposure is not content exposure');
     await page.evaluate(() => fixtureBox('b', 100, 132.5, 200, 168));
@@ -229,8 +269,11 @@ const { finishRegression } = require('./regression-cleanup');
     await ready();
     await setup(() => {
       fixtureBox('a', 350, 100, 100, 200); const b = fixtureBox('b', 100, 100, 200, 250);
-      b.style.removeProperty('width'); b.style.setProperty('--win-w', '.2'); pudlWindows.raise('b');
+      pudlWindows.raise('b'); b.style.removeProperty('width'); b.style.setProperty('--win-w', '.2');
     }); await settled(page); await clearEvents();
+    const resizeBaseline = await page.evaluate(() => ({ target: pudlWindows.visibility('a'), width: document.querySelector('[data-win="b"]').getBoundingClientRect().width }));
+    evidence.push({ resizeBaseline }); assert.equal(resizeBaseline.target.ready, true); assert.equal(resizeBaseline.target.visible, true); assert.equal(resizeBaseline.width, 200);
+    await settled(page); await clearEvents();
     const resizeHandle = await page.locator('[data-win="b"] .win-rh[data-edge="e"]').boundingBox();
     assert.ok(resizeHandle);
     await page.mouse.move(resizeHandle.x + resizeHandle.width / 2, resizeHandle.y + resizeHandle.height / 2); await page.mouse.down();

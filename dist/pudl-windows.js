@@ -205,7 +205,7 @@
     return parseFloat(value) * (value.endsWith('%') ? span / 100 : 1);
   }
   function exposureRadii(css, box) {
-    if (css.cornerShape && css.cornerShape !== 'round') return null;
+    if (css.cornerShape && css.cornerShape !== 'round' && css.cornerShape !== 'superellipse(1)') return null;
     var values = [css.borderTopLeftRadius, css.borderTopRightRadius, css.borderBottomRightRadius, css.borderBottomLeftRadius];
     var radii = values.map(function (value) {
       var pair = value.trim().split(/\s+/), x = exposureRadius(pair[0], box.right - box.left), y = exposureRadius(pair[1] || pair[0], box.bottom - box.top);
@@ -225,9 +225,27 @@
       (!css.animationName || css.animationName.split(',').every(function (v) { return v.trim() === 'none'; })) &&
       (!css.mixBlendMode || css.mixBlendMode === 'normal') && (!css.backgroundBlendMode || css.backgroundBlendMode.split(',').every(function (v) { return v.trim() === 'normal'; }));
   }
-  function uncertainExposure(el) {
-    for (var n = el; n; n = n.parentElement) if (!supportedExposureEffects(n, getComputedStyle(n))) return true;
+  function uncertainExposure(el, geometryOnly) {
+    for (var n = el; n; n = n.parentElement) {
+      var css = getComputedStyle(n);
+      /* visibility is inherited but descendants can override it. Without
+         scanning content, hidden/collapse is potential subtree exposure. */
+      if (!supportedExposureEffects(n, css) || (!geometryOnly && css.visibility !== 'visible')) return true;
+    }
     return false;
+  }
+  function admittedExposureClip(el, ancestor) {
+    /* Overflow between an absolute box and its containing block does not
+       clip that box. Admit only the ordinary positioned containment path. */
+    for (var n = el; n && n !== ancestor; n = n.parentElement) {
+      var position = getComputedStyle(n).position;
+      if (position === 'fixed') return false;
+      if (position !== 'absolute') continue;
+      var block = n.parentElement;
+      while (block && getComputedStyle(block).position === 'static') block = block.parentElement;
+      if (!block || (block !== ancestor && !ancestor.contains(block)) || getComputedStyle(block).display === 'contents') return false;
+    }
+    return !!n;
   }
   /* Recognize documented computed opaque RGB forms. Other serializations
      remain unknown; unknown paint never supplies an opaque cover. */
@@ -244,14 +262,14 @@
   }
   function opaqueExposure(el, nodes) {
     var css = getComputedStyle(el), box = el.getBoundingClientRect();
-    if (!opaqueExposureColor(css.backgroundColor) || css.backgroundClip !== 'border-box') return [];
+    if (css.visibility !== 'visible' || !opaqueExposureColor(css.backgroundColor) || css.backgroundClip !== 'border-box') return [];
     var radii = exposureRadii(css, box);
     if (!radii) return [];
     for (var n = el; n; n = n.parentElement) {
       var style = getComputedStyle(n);
       if (style.opacity !== '1' || !supportedExposureEffects(n, style)) return [];
       if (n !== el && (/^(auto|scroll|hidden|clip)$/.test(style.overflowX) || /^(auto|scroll|hidden|clip)$/.test(style.overflowY))) {
-        if (uncertainExposureClip(style)) return [];
+        if (uncertainExposureClip(style) || !admittedExposureClip(el, n)) return [];
         var parentRadii = exposureRadii(style, n.getBoundingClientRect());
         if (!parentRadii || parentRadii.some(function (r) { return r.x > 0 || r.y > 0; })) return [];
       }
@@ -271,18 +289,19 @@
   }
   function clippedExposure(el, rect, nodes) {
     var result = intersectExposure(rect, viewportExposure());
-    if (!uncertainExposureClip(getComputedStyle(layer))) result = intersectExposure(result, uncertainExposure(layer) ? layer.getBoundingClientRect() : clientExposure(layer));
+    var unpainted = false;
+    if (!uncertainExposureClip(getComputedStyle(layer)) && admittedExposureClip(el, layer)) result = intersectExposure(result, uncertainExposure(layer, true) ? layer.getBoundingClientRect() : clientExposure(layer));
     for (var n = el; n; n = n.parentElement) {
       nodes.add(n);
       var css = getComputedStyle(n);
-      if (n.hidden || css.display === 'none' || css.visibility === 'hidden' || css.visibility === 'collapse') return exposureRect(0, 0, 0, 0);
+      if (css.display === 'none') unpainted = true;
       if (n === el) continue;
-      if (uncertainExposureClip(css)) continue;
-      var box = uncertainExposure(n) ? n.getBoundingClientRect() : clientExposure(n);
+      if (uncertainExposureClip(css) || !admittedExposureClip(el, n)) continue;
+      var box = uncertainExposure(n, true) ? n.getBoundingClientRect() : clientExposure(n);
       if (/^(auto|scroll|hidden|clip)$/.test(css.overflowX)) { result.left = Math.max(result.left, box.left); result.right = Math.min(result.right, box.right); }
       if (/^(auto|scroll|hidden|clip)$/.test(css.overflowY)) { result.top = Math.max(result.top, box.top); result.bottom = Math.min(result.bottom, box.bottom); }
     }
-    return result;
+    return unpainted ? exposureRect(0, 0, 0, 0) : result;
   }
   /* Subtract every cover from the surviving pieces. This accounts for a
      union of covers without sampling points or rounding fractional gaps. */
@@ -326,8 +345,10 @@
       var painted = el.isConnected && state.open.indexOf(key) >= 0 && !isHidden(state, key);
       var shell = clippedExposure(el, el.getBoundingClientRect(), nodes);
       if (body) nodes.add(body);
-      var uncertain = !!body && uncertainExposure(body);
-      var target = body ? clippedExposure(body, intersectExposure(uncertain ? body.getBoundingClientRect() : clientExposure(body), el.getBoundingClientRect()), nodes) : exposureRect(0, 0, 0, 0);
+      var contained = !!body && admittedExposureClip(body, el);
+      var uncertain = !!body && (uncertainExposure(body) || !contained);
+      var bodyBox = body ? (uncertain ? body.getBoundingClientRect() : clientExposure(body)) : exposureRect(0, 0, 0, 0);
+      var target = body ? clippedExposure(body, contained ? intersectExposure(bodyBox, el.getBoundingClientRect()) : bodyBox, nodes) : bodyBox;
       var entry = { key: key, element: el, visible: false, target: target,
         eligible: painted && !state.min[key], uncertain: uncertain, rect: shell, z: Number(el.style.zIndex) || 0,
         opaque: painted ? opaqueExposure(el, nodes).concat(body ? opaqueExposure(body, nodes).map(function (r) { return intersectExposure(r, shell); }).filter(positiveExposure) : []) : [] };
