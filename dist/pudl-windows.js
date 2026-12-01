@@ -186,6 +186,27 @@
   var exposureMap = new Map(), exposureDelivered = new WeakMap(), exposureNodes = new Set();
   var exposureResize = null, exposureMutations = null;
   var exposureTranslations = new WeakMap();
+  var exposureMeasurements = null;
+  var EXPOSURE_STYLE_PROPERTIES = ['overflowX', 'overflowY', 'overflowClipMargin', 'cornerShape',
+    'borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius',
+    'transform', 'translate', 'rotate', 'scale', 'perspective', 'filter', 'backdropFilter', 'webkitBackdropFilter',
+    'clipPath', 'clip', 'maskImage', 'webkitMaskImage', 'maskBorderSource', 'animationName', 'mixBlendMode',
+    'backgroundBlendMode', 'visibility', 'position', 'display', 'backgroundColor', 'backgroundClip', 'opacity'];
+  function exposureStyle(el) {
+    var cached = exposureMeasurements.styles.get(el);
+    if (!cached) {
+      var css = getComputedStyle(el);
+      cached = {};
+      EXPOSURE_STYLE_PROPERTIES.forEach(function (name) { cached[name] = css[name]; });
+      exposureMeasurements.styles.set(el, cached);
+    }
+    return cached;
+  }
+  function exposureBounds(el) {
+    var cached = exposureMeasurements.bounds.get(el);
+    if (!cached) { cached = el.getBoundingClientRect(); exposureMeasurements.bounds.set(el, cached); }
+    return cached;
+  }
   function invalidateExposure() {
     exposureEpoch++;
     if (!exposureReady || exposureFrame) return;
@@ -227,7 +248,7 @@
   }
   function uncertainExposure(el, geometryOnly) {
     for (var n = el; n; n = n.parentElement) {
-      var css = getComputedStyle(n);
+      var css = exposureStyle(n);
       /* visibility is inherited but descendants can override it. Without
          scanning content, hidden/collapse is potential subtree exposure. */
       if (!supportedExposureEffects(n, css) || (!geometryOnly && css.visibility !== 'visible')) return true;
@@ -238,12 +259,12 @@
     /* Overflow between an absolute box and its containing block does not
        clip that box. Admit only the ordinary positioned containment path. */
     for (var n = el; n && n !== ancestor; n = n.parentElement) {
-      var position = getComputedStyle(n).position;
+      var position = exposureStyle(n).position;
       if (position === 'fixed') return false;
       if (position !== 'absolute') continue;
       var block = n.parentElement;
-      while (block && getComputedStyle(block).position === 'static') block = block.parentElement;
-      if (!block || (block !== ancestor && !ancestor.contains(block)) || getComputedStyle(block).display === 'contents') return false;
+      while (block && exposureStyle(block).position === 'static') block = block.parentElement;
+      if (!block || (block !== ancestor && !ancestor.contains(block)) || exposureStyle(block).display === 'contents') return false;
     }
     return !!n;
   }
@@ -261,16 +282,16 @@
     return alpha.length === 1 || (alpha.length === 2 && /^(1|100%)$/.test(alpha[1].trim()));
   }
   function opaqueExposure(el, nodes) {
-    var css = getComputedStyle(el), box = el.getBoundingClientRect();
+    var css = exposureStyle(el), box = exposureBounds(el);
     if (css.visibility !== 'visible' || !opaqueExposureColor(css.backgroundColor) || css.backgroundClip !== 'border-box') return [];
     var radii = exposureRadii(css, box);
     if (!radii) return [];
     for (var n = el; n; n = n.parentElement) {
-      var style = getComputedStyle(n);
+      var style = exposureStyle(n);
       if (style.opacity !== '1' || !supportedExposureEffects(n, style)) return [];
       if (n !== el && (/^(auto|scroll|hidden|clip)$/.test(style.overflowX) || /^(auto|scroll|hidden|clip)$/.test(style.overflowY))) {
         if (uncertainExposureClip(style) || !admittedExposureClip(el, n)) return [];
-        var parentRadii = exposureRadii(style, n.getBoundingClientRect());
+        var parentRadii = exposureRadii(style, exposureBounds(n));
         if (!parentRadii || parentRadii.some(function (r) { return r.x > 0 || r.y > 0; })) return [];
       }
     }
@@ -279,8 +300,13 @@
     return bands.map(function (band) { return clippedExposure(el, band, nodes); }).filter(positiveExposure);
   }
   function clientExposure(el) {
-    var r = el.getBoundingClientRect(), x = r.left + el.clientLeft, y = r.top + el.clientTop;
-    return exposureRect(x, y, x + el.clientWidth, y + el.clientHeight);
+    var cached = exposureMeasurements.clients.get(el);
+    if (!cached) {
+      var r = exposureBounds(el), x = r.left + el.clientLeft, y = r.top + el.clientTop;
+      cached = exposureRect(x, y, x + el.clientWidth, y + el.clientHeight);
+      exposureMeasurements.clients.set(el, cached);
+    }
+    return cached;
   }
   function viewportExposure() {
     var v = window.visualViewport;
@@ -290,14 +316,14 @@
   function clippedExposure(el, rect, nodes) {
     var result = intersectExposure(rect, viewportExposure());
     var unpainted = false;
-    if (!uncertainExposureClip(getComputedStyle(layer)) && admittedExposureClip(el, layer)) result = intersectExposure(result, uncertainExposure(layer, true) ? layer.getBoundingClientRect() : clientExposure(layer));
+    if (!uncertainExposureClip(exposureStyle(layer)) && admittedExposureClip(el, layer)) result = intersectExposure(result, uncertainExposure(layer, true) ? exposureBounds(layer) : clientExposure(layer));
     for (var n = el; n; n = n.parentElement) {
       nodes.add(n);
-      var css = getComputedStyle(n);
+      var css = exposureStyle(n);
       if (css.display === 'none') unpainted = true;
       if (n === el) continue;
       if (uncertainExposureClip(css) || !admittedExposureClip(el, n)) continue;
-      var box = uncertainExposure(n, true) ? n.getBoundingClientRect() : clientExposure(n);
+      var box = uncertainExposure(n, true) ? exposureBounds(n) : clientExposure(n);
       if (/^(auto|scroll|hidden|clip)$/.test(css.overflowX)) { result.left = Math.max(result.left, box.left); result.right = Math.min(result.right, box.right); }
       if (/^(auto|scroll|hidden|clip)$/.test(css.overflowY)) { result.top = Math.max(result.top, box.top); result.bottom = Math.min(result.bottom, box.bottom); }
     }
@@ -339,16 +365,23 @@
   }
   function refreshExposure() {
     if (!exposureReady || renderDepth) return;
+    /* No measurement survives this synchronous pass. A query or a listener
+       recheck always starts fresh, including after an exceptional exit. */
+    exposureMeasurements = { styles: new WeakMap(), bounds: new WeakMap(), clients: new WeakMap() };
+    try { return measureExposure(); }
+    finally { exposureMeasurements = null; }
+  }
+  function measureExposure() {
     var nodes = new Set(), shells = [], next = new Map();
     Object.keys(wins).forEach(function (key) {
       var el = wins[key], body = el.querySelector(':scope > .win-body');
       var painted = el.isConnected && state.open.indexOf(key) >= 0 && !isHidden(state, key);
-      var shell = clippedExposure(el, el.getBoundingClientRect(), nodes);
+      var shell = clippedExposure(el, exposureBounds(el), nodes);
       if (body) nodes.add(body);
       var contained = !!body && admittedExposureClip(body, el);
       var uncertain = !!body && (uncertainExposure(body) || !contained);
-      var bodyBox = body ? (uncertain ? body.getBoundingClientRect() : clientExposure(body)) : exposureRect(0, 0, 0, 0);
-      var target = body ? clippedExposure(body, contained ? intersectExposure(bodyBox, el.getBoundingClientRect()) : bodyBox, nodes) : bodyBox;
+      var bodyBox = body ? (uncertain ? exposureBounds(body) : clientExposure(body)) : exposureRect(0, 0, 0, 0);
+      var target = body ? clippedExposure(body, contained ? intersectExposure(bodyBox, exposureBounds(el)) : bodyBox, nodes) : bodyBox;
       var entry = { key: key, element: el, visible: false, target: target,
         eligible: painted && !state.min[key], uncertain: uncertain, rect: shell, z: Number(el.style.zIndex) || 0,
         opaque: painted ? opaqueExposure(el, nodes).concat(body ? opaqueExposure(body, nodes).map(function (r) { return intersectExposure(r, shell); }).filter(positiveExposure) : []) : [] };

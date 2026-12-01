@@ -376,6 +376,22 @@ const { finishRegression } = require('./regression-cleanup');
     assert.equal(await page.evaluate(() => visibilityEvents.some(e => e.key === 'b' && e.visible)), false);
     console.log('PASS listener close invalidates the remaining notification tail');
 
+    await ready();
+    const exceptionalQuery = await page.evaluate(() => {
+      fixtureReset(); fixtureBox('a', 100, 100, 200, 200);
+      const a = document.querySelector('[data-win="a"]'), original = a.getBoundingClientRect;
+      const expected = new Error('one measurement failure'); let sameError = false;
+      a.getBoundingClientRect = () => { throw expected; };
+      try { pudlWindows.visibility('a'); } catch (error) { sameError = error === expected; }
+      finally { a.getBoundingClientRect = original; }
+      const exposed = pudlWindows.visibility('a'); fixtureBox('a', 1100, 100, 200, 200);
+      return { sameError, exposed, moved: pudlWindows.visibility('a') };
+    });
+    evidence.push({ exceptionalQuery }); assert.equal(exceptionalQuery.sameError, true);
+    assert.equal(exceptionalQuery.exposed.visible, true); assert.equal(exceptionalQuery.moved.visible, false);
+    assert.ok(exceptionalQuery.moved.revision > exceptionalQuery.exposed.revision);
+    console.log('PASS exceptional measurement exits preserve fresh subsequent query boundaries');
+
     await ready('?count=38');
     const workload = await page.evaluate(async () => {
       const initial = { ...initialVisibilityCost, deliveryReads: visibilityGeometryReads, deliveries: visibilityEvents.length, baselineKeys: new Set(visibilityEvents.map(event => event.key)).size, elapsedMs: performance.now() - initialVisibilityCost.started };
@@ -392,11 +408,12 @@ const { finishRegression } = require('./regression-cleanup');
         if (body.scrollHeight > body.clientHeight && body.scrollTop > 0) scrolled++;
       });
       await frames();
-      return { count: pudlWindows.state().open.length, initial, scrolled, idle, marksAndStreaming: reads };
+      return { count: pudlWindows.state().open.length, initial, referenceDeliveryReads: 12160, reduction: 1 - initial.deliveryReads / 12160, scrolled, idle, marksAndStreaming: reads };
     });
     evidence.push({ workload }); assert.equal(workload.count, 38); assert.equal(workload.idle, 0); assert.equal(workload.marksAndStreaming, 0);
     assert.equal(workload.scrolled, 38); assert.equal(workload.initial.baselineKeys, 38); assert.ok(workload.initial.deliveries >= 38);
     assert.ok(Number.isFinite(workload.initial.elapsedMs)); assert.ok(Number.isSafeInteger(workload.initial.deliveryReads) && workload.initial.deliveryReads > 0);
+    assert.ok(workload.initial.deliveryReads <= workload.referenceDeliveryReads / 4, '38-window delivery must reduce retained geometry reads by at least 75%');
     assert.deepEqual(errors, []);
     console.log('PASS 38 mounted windows remain idle through marks and transcript updates');
   } catch (error) { primary = error; throw error; }
