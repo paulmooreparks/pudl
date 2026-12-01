@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.114.2 (2026-12-01)
+
+- `pudlWindows.visibility(key)` reports `{ ready, visible, revision }` for potentially exposed window content. It accounts for supported rectangular clipping and proven opaque regions of higher painted windows, including positive fractional exposure. Unsupported paint, transforms and clipping preserve conservative potential visibility.
+- Retained windows emit coalesced `pudl:window-visibility` baselines and boolean or identity changes after a complete snapshot is published. Reentrant changes are reconciled before further delivery. Closing a window retains the existing close notification and removal order.
+
+Projects should replace the complete matching distribution. Consumers must check snapshot readiness and use `pudl:window-close` for terminal disposal. Existing `shown()`, window-seen events, initial readiness and applet startup policy remain unchanged. Visibility describes potential content exposure; native application occlusion, document attention and asynchronous applet readiness have separate boundaries. See [content visibility](docs/WINDOW-VISIBILITY.md) for supported geometry, notification inputs and cost limits.
+
 ## 0.114.1 (2026-12-01)
 
 - `window.pudlWindowsReady` reports the initial restoration through one promise created when the window script evaluates. It always fulfills with `ready`, `failed`, `no-layer` or `superseded` and an error only for `failed`. Later restorations do not reset it.
