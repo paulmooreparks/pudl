@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.114.1 (2026-12-01)
+
+- `window.pudlWindowsReady` reports the initial restoration through one promise created when the window script evaluates. It always fulfills with `ready`, `failed`, `no-layer` or `superseded` and an error only for `failed`. Later restorations do not reset it.
+- A ready result follows the existing normalized commit, synchronous lifecycle effects and cleanup. Ordinary failed-fragment exclusions and caught authored initial-element exclusions retain their existing degraded-ready behavior; readiness does not guarantee every requested key arrived.
+
+Projects should replace the complete matching distribution. Hosts that need the initial restored state can await a ready result before calling `pudlWindows.state()`. API publication and predeclared host identity remain unchanged. Layout settling and asynchronous applet startup remain separate. See [initial window readiness](docs/WINDOW-PREPARATION.md#initial-window-readiness).
+
 ## 0.114.0 (2026-11-30)
 
 - Hosts can synchronously populate newly opened windows through `pudlWindows.prepare` before PUDL registers or attaches them. The hook covers direct window links and saved-placement address/Back restoration as well as script opening, replacement and revival. Preparation exceptions and unsupported thenables fail without showing the new target.
