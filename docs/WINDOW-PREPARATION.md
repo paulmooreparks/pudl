@@ -29,7 +29,7 @@ PUDL 0.114.0 introduces the synchronous first step of issue #74. The later async
 
 ## Registration
 
-The host supplies one callback property, `pudlWindows.prepare`, before loading `pudl-windows.js` when it needs to handle initial adoption or address restoration. PUDL preserves the supplied object when it publishes its normal window API. The other API methods are not available until window initialization completes. A host may change or clear the callback property afterward; each adoption reads its current value. Null or undefined disables preparation. Another non-function value is a configuration error.
+The host supplies one callback property, `pudlWindows.prepare`, before loading `pudl-windows.js` when it needs to handle initial adoption or address restoration. PUDL preserves the supplied object when it publishes its normal window API. The other API methods become available at API publication, before initial restoration completes. A host may change or clear the callback property afterward; each adoption reads its current value. Null or undefined disables preparation. Another non-function value is a configuration error.
 
 Before initialization, the predeclared object provides configuration rather than window commands. PUDL's menus and applet/action requests check the callable capabilities they use. Requests keep their existing page or tab fallback until window commands are available; they do not queue a request or wait for initialization.
 
