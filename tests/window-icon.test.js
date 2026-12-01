@@ -40,10 +40,20 @@ const FIX = ROOT + '/tests/fixtures/window-icon.html';
   check('iconOf gives the address, and nothing for a failed or absent picture', await p.evaluate(() => pudlWindows.iconOf('pic').startsWith('data:image/svg') && pudlWindows.iconOf('broken') === '' && pudlWindows.iconOf('plain') === ''));
 
   /* The attribute followed live: a change, a removal, an addition. */
-  await p.evaluate(() => document.querySelector('[data-win="plain"]').setAttribute('data-win-icon', "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M0 0h16v16z' fill='%23393'/%3E%3C/svg%3E"));
-  await p.waitForFunction(() => document.querySelector('.win-bar [data-win-tab="plain"] .win-item-icon'));
+  const addedIconSource = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M0 0h16v16z' fill='%23393'/%3E%3C/svg%3E";
+  await p.evaluate(src => document.querySelector('[data-win="plain"]').setAttribute('data-win-icon', src), addedIconSource);
+  const addedIcon = await p.waitForFunction(src => {
+    const img = document.querySelector('.win-bar [data-win-tab="plain"] .win-item-icon');
+    return img && img.getAttribute('src') === src && img;
+  }, addedIconSource);
+  await p.waitForFunction(img => {
+    const button = document.querySelector('.win-bar [data-win-tab="plain"]');
+    const glyph = button && button.querySelector('.win-item-glyph');
+    return img.isConnected && button && button.querySelector('.win-item-icon') === img && img.complete && img.naturalWidth > 0 && !img.hidden && glyph && glyph.hidden;
+  }, addedIcon);
+  await addedIcon.dispose();
   m = await mark('.win-bar [data-win-tab="plain"]');
-  check('a picture set later appears on the button', m && m.img === 'data:image/svg' && m.glyphHidden, m);
+  check('a picture set later appears on the button', m && m.img === 'data:image/svg' && m.glyphHidden && m.size[0] === 16 && m.size[1] === 16, m);
   await p.evaluate(() => document.querySelector('[data-win="pic"]').removeAttribute('data-win-icon'));
   await p.waitForFunction(() => !document.querySelector('.win-bar [data-win-tab="pic"] .win-item-icon'));
   m = await mark('.win-bar [data-win-tab="pic"]');

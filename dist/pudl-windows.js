@@ -68,6 +68,8 @@
 (function () {
   'use strict';
   var hostAPI = window.pudlWindows || {};
+  var finishInitialReadiness;
+  window.pudlWindowsReady = new Promise(function (resolve) { finishInitialReadiness = resolve; });
   var preparationErrors = new WeakSet();
   var preparationDetails = new WeakMap();
   /* Queued frames and resize deliveries report to pudl-settle.js when the
@@ -6494,9 +6496,21 @@
       window.pudlWindows[name] = function () { forgetLayerSize(); return fn.apply(this, arguments); };
     });
 
-    sync(false, initialFailures);
+    return sync(false, initialFailures);
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
+  function initialize() {
+    try {
+      var initial = init();
+      Promise.resolve(initial).then(function (result) {
+        finishInitialReadiness({ status: result ? (result.status === 'restored' ? 'ready' : result.status) : 'no-layer', error: result && result.error || null });
+      }, function (error) { finishInitialReadiness({ status: 'failed', error: error }); });
+    } catch (error) {
+      finishInitialReadiness({ status: 'failed', error: error });
+      throw error;
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize);
+  else initialize();
 })();
