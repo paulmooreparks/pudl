@@ -322,6 +322,7 @@ const { finishRegression } = require('./regression-cleanup');
       await visible('a', true, 'extended overflow clip margin cannot establish a false offscreen result');
     }
 
+    await ready();
     await setup(() => { fixtureBox('a', 100, 100, 200, 200); fixtureBox('b', 500, 100, 200, 200); });
     await settled(page);
     const prior = await read('a');
