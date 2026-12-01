@@ -1,5 +1,30 @@
 # Window content preparation
 
+## Initial window readiness
+
+`pudl-windows.js` creates `window.pudlWindowsReady` when the script evaluates. This one-shot promise always fulfills with `{ status, error }`. It does not publish `pudlWindows` earlier or replace a host's predeclared API object. Consumers must load their readiness code after the window script has evaluated, or use that script element's load event. A script download or evaluation failure before the promise is created remains the host loader's responsibility.
+
+```js
+const result = await window.pudlWindowsReady;
+if (result.status === 'ready') {
+  const initialState = window.pudlWindows.state();
+  // Use the restored arrangement.
+}
+```
+
+| Status | Meaning |
+|---|---|
+| `ready` | The initial restoration completed its existing normalized arrangement commit, synchronous window-open notifications and restoration cleanup. `pudlWindows.state()` is callable. |
+| `failed` | Initial restoration returned a preparation failure, or initialization/restoration threw unexpectedly. `error` is the original reported error; a preparation error retains its original callback error as `cause`. |
+| `no-layer` | Initialization found no window layer. This outcome does not certify that the window API exists, and adding a layer later does not restart initialization. |
+| `superseded` | Another restoration superseded the initial attempt. This outcome does not certify the replacement restoration. |
+
+`error` is null for every outcome except `failed`. Early and late consumers receive the same promise and result. Later opens, commands and Back/Forward restorations never reset it. A host configuration object alone does not make `state()` callable: API publication still occurs during initialization, before restoration completes.
+
+Readiness certifies the existing normalized restoration, including its degraded behavior. An ordinary fragment-load failure excludes that key from the arrangement, and a caught preparation failure for an authored initial element excludes that element; either can still produce `ready` after the remaining arrangement restores. A preparation failure returned by restoration itself produces `failed`. Readiness does not promise that every originally requested key arrived.
+
+Readiness observes the initial attempt, not a permanently stable workspace. Synchronous lifecycle listeners may issue commands that change the current arrangement. It does not wait for asynchronous applet initialization, fonts, images, queued fitting frames or unrelated host work. If a consumer also needs PUDL's documented visual settling boundary, it can await `pudlSettled()` after a successful readiness outcome; that helper alone does not wait for initial network restoration. The promise adds no polling, timeout, frame heuristic or API snapshot.
+
 PUDL 0.114.0 introduces the synchronous first step of issue #74. The later asynchronous phase extends this same host callback; it does not add a second preparation hook.
 
 ## Registration

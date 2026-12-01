@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Initial window readiness</title>
+  <link rel="stylesheet" href="../../dist/pudl.css">
+  <link rel="stylesheet" href="../../dist/pudl-windows.css">
+  <script>
+    window.mode = new URLSearchParams(location.search).get('mode');
+    window.originalError = new Error('readiness fixture failure');
+    window.hostWindows = { prepare: function (context) {
+      if ((mode === 'authored-failure' && context.key === 'authored') || (mode === 'prepare-failure' && context.key === 'remote')) throw originalError;
+    } };
+    if (mode !== 'bare') window.pudlWindows = hostWindows;
+    window.arrivals = [];
+    document.addEventListener('pudl:window-open', function (event) { arrivals.push(event.target.dataset.win); });
+  </script>
+  <script src="../../dist/pudl-windows.js"></script>
+  <script>
+    window.earlyPromise = window.pudlWindowsReady;
+    window.earlyState = window.pudlWindows ? typeof pudlWindows.state : 'undefined';
+    window.earlyPublished = 'pudlWindows' in window;
+    window.readyCount = 0;
+    earlyPromise.then(function (result) { window.readyResult = result; readyCount++; });
+    if (mode === 'init-failure') {
+      var query = document.querySelector.bind(document);
+      document.querySelector = function (selector) {
+        if (selector === '[data-win-layer]') throw originalError;
+        return query(selector);
+      };
+    }
+  </script>
+</head>
+<body>
+  <div class="win-host" style="height:600px"><div class="win-layer" data-win-layer data-win-src="/readiness-fragments/{key}.html" data-win-default="remote">
+    <section class="win" data-win="authored"><header class="win-head"><h2 class="win-title">Authored</h2></header><div class="win-body">Initial content</div></section>
+  </div></div>
+  <script>
+    var readinessLayer = mode === 'init-failure' ? query('[data-win-layer]') : document.querySelector('[data-win-layer]');
+    if (mode === 'no-layer') readinessLayer.remove();
+    if (mode === 'sync-failure') {
+      var dispatch = readinessLayer.dispatchEvent.bind(readinessLayer);
+      readinessLayer.dispatchEvent = function (event) { if (event.type === 'pudl:windows-change') throw originalError; return dispatch(event); };
+    }
+  </script>
+</body>
+</html>
