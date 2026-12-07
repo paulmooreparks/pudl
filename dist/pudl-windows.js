@@ -1469,14 +1469,14 @@
         dockGroups[groupId] = group;
         if (window.ResizeObserver) {
           group.__resizeObserver = new ResizeObserver(function () {
-            if (group.__resizeFrame) return;
-            group.__resizeFrame = requestAnimationFrame(function () {
-              group.__resizeFrame = 0;
-              if (!group.isConnected) return;
-              var selectedTab = group.querySelector('[role="tab"][aria-selected="true"]');
-              if (selectedTab) selectedTab.parentElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-              positionDockMenus(group, true);
-            });
+            if (!group.isConnected) return;
+            /* The observer runs before rendering. Fit the strip in this
+               delivery so a shrinking dock cannot paint its old labels.
+               The layout supplies the group's dimensions; folding, More,
+               scrolling and menu placement change only its descendants. */
+            var selectedTab = group.querySelector('[role="tab"][aria-selected="true"]');
+            if (selectedTab) selectedTab.parentElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            positionDockMenus(group, true);
           });
           group.__resizeObserver.observe(group);
         }
@@ -1660,7 +1660,6 @@
       if (wantedGroups.has(id)) return;
       var old = dockGroups[id];
       if (old.__resizeObserver) old.__resizeObserver.disconnect();
-      if (old.__resizeFrame) cancelAnimationFrame(old.__resizeFrame);
       old.remove(); delete dockGroups[id];
     });
     renderDockDividers(layout.splits);
