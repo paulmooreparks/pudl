@@ -18,7 +18,9 @@
    line, the echo, that says in words what the field holds. The input's
    label moves to the field, and its required, disabled, readonly,
    placeholder, aria-describedby and aria-invalid are copied across and
-   kept in step. The echo is added to the field's aria-describedby.
+   kept in step. The echo is added to the field's aria-describedby when
+   shown. data-date-echo="off" omits the valid readback and optional
+   empty example, but keeps the existing invalid-entry messages.
 
    The language is that of the nearest lang attribute. Where there is none,
    or it is empty, the field writes dates as yyyy-mm-dd and times as 24-hour
@@ -658,19 +660,25 @@
     /* What the echo says: the value in words, the typed text in words, or
        that the text is not a date yet, with an example. */
     function tell() {
-      var text = field.value.trim(), msg;
-      if (!text) msg = example();
+      var text = field.value.trim(), msg, off = input.getAttribute('data-date-echo') === 'off';
+      if (!text) msg = off && !input.required ? '' : example();
       else {
         var v = text === shown ? input.value : parse(text);
         if (!v) msg = words(input, 'unknown', isDate ? 'Not a date yet' : 'Not a time yet') + '; ' + example();
-        else {
-          msg = say(v);
-          if (!allowed(v)) msg = words(input, 'outside', isDate ? '{date} is outside the dates allowed' : '{date} is not one of the times allowed').replace('{date}', msg);
-        }
+        else if (!allowed(v)) msg = words(input, 'outside', isDate ? '{date} is outside the dates allowed' : '{date} is not one of the times allowed').replace('{date}', say(v));
+        else msg = off ? '' : say(v);
       }
       var error = validity();
       if (error && reported) msg = error;
+      var silent = off && !msg;
+      /* Keep an empty live region mounted, out of the layout, so a later
+         error can be announced by the same region. */
       if (echo.textContent !== msg) echo.textContent = msg;
+      echo.classList.toggle('visually-hidden', silent);
+      var description = input.getAttribute('aria-describedby');
+      if (!silent) description = ((description || '') + ' ' + echo.id).trim();
+      if (description === null) field.removeAttribute('aria-describedby');
+      else if (field.getAttribute('aria-describedby') !== description) field.setAttribute('aria-describedby', description);
     }
 
     function mark() {
@@ -1282,7 +1290,6 @@
       field.readOnly = input.readOnly;
       if (input.hasAttribute('placeholder')) field.setAttribute('placeholder', input.getAttribute('placeholder'));
       else field.removeAttribute('placeholder');
-      field.setAttribute('aria-describedby', ((input.getAttribute('aria-describedby') || '') + ' ' + echo.id).trim());
       var reference = input.getAttribute('form');
       if (reference !== null) { if (field.getAttribute('form') !== reference) field.setAttribute('form', reference); }
       else {
@@ -1313,7 +1320,7 @@
     input.addEventListener('invalid', function (event) { reported = true; sync(); event.preventDefault(); });
     field.addEventListener('invalid', function () { reported = true; sync(); });
     show(); sync();
-    new MutationObserver(sync).observe(input, { attributes: true, attributeFilter: ['disabled', 'required', 'readonly', 'placeholder', 'aria-describedby', 'aria-invalid', 'min', 'max', 'step', 'value', 'form'] });
+    new MutationObserver(sync).observe(input, { attributes: true, attributeFilter: ['disabled', 'required', 'readonly', 'placeholder', 'aria-describedby', 'aria-invalid', 'data-date-echo', 'min', 'max', 'step', 'value', 'form'] });
     /* Native state captures indirect first-legend and external-form changes. */
     function dependencies() {
       var chain = [], parent = input.parentElement;

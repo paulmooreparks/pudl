@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en-SG" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/dist/pudl.css">
+<script defer src="/dist/pudl-date.js"></script>
+<title>Date echo option</title>
+<style>
+body { margin: 24px; max-width: 900px; }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; align-items: start; }
+.example { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.example label { display: block; }
+.example .next { margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>Date echo comparison</h1>
+<form class="compare">
+<h2>Current default</h2><h2>Echo off</h2>
+<section class="example"><h3>Valid date</h3><label for="current-valid">Start date</label><input class="form-input" type="date" data-date data-date-style="iso" id="current-valid" value="2026-12-07"><label class="next" for="current-next">Reference</label><input class="form-input" id="current-next" value="Sample A"></section>
+<section class="example"><h3>Valid date</h3><label for="off-valid">Start date</label><input class="form-input" type="date" data-date data-date-style="iso" data-date-echo="off" id="off-valid" value="2026-12-07"><label class="next" for="off-next">Reference</label><input class="form-input" id="off-next" value="Sample A"></section>
+<section class="example"><h3>Invalid entry</h3><label for="current-invalid">Start date</label><input class="form-input" type="date" data-date data-date-style="iso" id="current-invalid" value="2026-12-07"><label class="next" for="current-next-invalid">Reference</label><input class="form-input" id="current-next-invalid" value="Sample B"></section>
+<section class="example"><h3>Invalid entry</h3><label for="off-invalid">Start date</label><input class="form-input" type="date" data-date data-date-style="iso" data-date-echo="off" id="off-invalid" value="2026-12-07"><label class="next" for="off-next-invalid">Reference</label><input class="form-input" id="off-next-invalid" value="Sample B"></section>
+<section class="example"><h3>Empty optional date</h3><label for="current-empty">End date</label><input class="form-input" type="date" data-date data-date-style="iso" id="current-empty"><label class="next" for="current-next-empty">Reference</label><input class="form-input" id="current-next-empty" value="Sample C"></section>
+<section class="example"><h3>Empty optional date</h3><label for="off-empty">End date</label><input class="form-input" type="date" data-date data-date-style="iso" data-date-echo="off" id="off-empty"><label class="next" for="off-next-empty">Reference</label><input class="form-input" id="off-next-empty" value="Sample C"></section>
+<section class="example"><h3>Time</h3><label for="current-time">Start time</label><input class="form-input" type="time" data-date data-date-style="iso" id="current-time" value="10:00"><label class="next" for="current-time-next">Reference</label><input class="form-input" id="current-time-next" value="Sample D"></section>
+<section class="example"><h3>Time</h3><label for="off-time">Start time</label><input class="form-input" type="time" data-date data-date-style="iso" data-date-echo="off" id="off-time" value="10:00"><label class="next" for="off-time-next">Reference</label><input class="form-input" id="off-time-next" value="Sample D"></section>
+</form>
+<p id="help">Use the appointment date.</p><p id="help2">Use the local calendar.</p>
+<button type="button" id="outside">Outside</button>
+</body>
+</html>

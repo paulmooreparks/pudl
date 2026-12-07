@@ -2112,7 +2112,7 @@ button.link {
    both drawn by the combo box's rules above. Under the field the echo,
    .date-echo, says in words the date or time the field holds, in small
    muted text, and keeps a line's height when it is empty so the form never
-   jumps.
+   jumps. An opted-out empty echo remains a live region but takes no room.
 
    The calendar is a .date-panel, drawn as a menu panel is. Every key in it
    is raised: the arrows, the month and year at the top, which carry a
@@ -2132,6 +2132,7 @@ button.link {
   display: block; min-height: calc(var(--text-xs) * 1.5); margin-top: 3px;
   font-size: var(--text-xs); line-height: 1.5; color: var(--text-muted);
 }
+.date-echo.visually-hidden { min-height: 0; margin-top: -1px; }
 .date-panel {
   --date-cell: 32px;
   position: fixed; inset: auto; margin: 0;
