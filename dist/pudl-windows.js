@@ -304,7 +304,9 @@
     var cached = exposureMeasurements.clients.get(el);
     if (!cached) {
       var r = exposureBounds(el), x = r.left + el.clientLeft, y = r.top + el.clientTop;
-      cached = exposureRect(x, y, x + el.clientWidth, y + el.clientHeight);
+      var w = el === layer ? layerWidth() : el.clientWidth;
+      var h = el === layer ? layerHeight() : el.clientHeight;
+      cached = exposureRect(x, y, x + w, y + h);
       exposureMeasurements.clients.set(el, cached);
     }
     return cached;
