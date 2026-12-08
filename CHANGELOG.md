@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.116.0 (2026-12-08)
+
+- Plain `.card` containers accept direct `.card-head`, `.card-body` and `.card-actions` bands matching disclosure cards, dropping outer card padding only when those direct child bands are present while leaving unparted plain cards and `.card.disclosure` unchanged. Footers support author-controlled `<form>` actions and keep destructive commands last in DOM and Tab order while separating them visually to the inline end.
+- Added the configurable item list (`.item-list-wrap`, `ul.item-list`, `li.item-list-row`, `.item-list-main`, `.item-list-detail`, `.item-list-actions`, `form.item-list-add`) for bordered in-place editable rows with quiet detail lines, CSS subgrid inline-end action alignment (including `<form>`-wrapped actions), a single-line add row, container stacking at `440px` and below, and forced-colors border support.
+- Added the asymmetric record-page grid (`.page-grid-wrap`, `.page-grid`, `.page-grid-main`, `.page-grid-side`, `.span-all`, `--page-grid-max` default `72rem`) splitting into `minmax(0, 2fr) minmax(17rem, 1fr)` and stacking in document order at `840px` and below, demonstrated in `samples/record-page.html`.
+
+Projects should replace the complete matching distribution. All three additions are opt-in and require no changes to existing integrations.
+
 ## 0.115.1 (2026-12-08)
 
 - Default window cascade height is capped at `min(0.75, 0.90 - y)` while keeping 4% step offsets, preserving downward resize clearance for the sixth cascade slot.
