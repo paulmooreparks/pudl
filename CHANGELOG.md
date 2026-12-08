@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.115.0 (2026-12-08)
+
+- Shared dock labels fit during the resize observer delivery, avoiding a frame of label overflow as the dock shrinks.
+- Date and time inputs accept `data-date-echo="off"` to omit valid readback and optional empty examples and their extra row. Invalid entries and reported validation messages retain their accessible descriptions and presentation. Empty required fields retain the example until validation is reported.
+- Applet instances can return `{ none: true }` from `menus()` to omit their menu bar contributions. Other instances and the host retain their menus; existing fallback behavior is unchanged for other return values.
+- Hosts can call `pudlToolbar.disconnect(root)` before destroying a view to release scoped toolbar and ribbon observers, queued work and listeners. The call closes open panels and restores moved fields; repeating it is harmless. Explicit `pudlToolbar.enhance(root)` can reactivate retained elements.
+
+Projects should replace the complete matching distribution. The new date echo and menu options are opt-in. Hosts that destroy toolbar views can use the new disconnect API; no change is required for existing integrations.
+
 ## 0.114.2 (2026-12-01)
 
 - `pudlWindows.visibility(key)` reports `{ ready, visible, revision }` for potentially exposed window content. It accounts for supported rectangular clipping and proven opaque regions of higher painted windows, including positive fractional exposure. Unsupported paint, transforms and clipping preserve conservative potential visibility.
