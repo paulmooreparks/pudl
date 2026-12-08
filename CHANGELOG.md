@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.115.1 (2026-12-08)
+
+- Default window cascade height is capped at `min(0.75, 0.90 - y)` while keeping 4% step offsets, preserving downward resize clearance for the sixth cascade slot.
+- Floating window pixel rectangles are preserved across dock open, close and minimize changes when they fit in the remaining workspace, or translated minimally with only overflowing dimensions shrunk. Authored and restored placements, content-sized window intrinsic dimensions and host-resize behavior remain intact.
+- Dock inner geometry uses settled rail state, discards provisional placements before applying settled dock updates, and reuses the current layer measurement so bringing a window to the front reads the layer's width at most once.
+
+Projects should replace the complete matching distribution. No host integration changes are required.
+
 ## 0.115.0 (2026-12-08)
 
 - Shared dock labels fit during the resize observer delivery, avoiding a frame of label overflow as the dock shrinks.
