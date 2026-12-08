@@ -34,6 +34,68 @@
   var requestAnimationFrame = pudlBusy ? pudlBusy.frame : function (fn) { return window.requestAnimationFrame(fn); };
   var ResizeObserver = function (fn) { return pudlBusy ? pudlBusy.ResizeObserver(fn) : new window.ResizeObserver(fn); };
   var later = pudlBusy ? pudlBusy.timeout : function (fn, ms) { return window.setTimeout(fn, ms); };
+  var cancelFrame = pudlBusy ? pudlBusy.cancelFrame : function (id) { window.cancelAnimationFrame(id); };
+  var cancelLater = pudlBusy ? pudlBusy.cancelTimeout : function (id) { window.clearTimeout(id); };
+
+  /* Each enhanced component owns its observations, queued work and
+     listeners. Automatic discovery skips a disconnected component until
+     the host explicitly enhances it again. */
+  var lifetimes = new WeakMap(), disconnected = new WeakSet(), generated = new WeakSet();
+  function lifetime(node) {
+    var state = lifetimes.get(node);
+    if (!state) {
+      state = { listeners: new AbortController(), observers: new Set(), frames: new Set(), timers: new Set(), cleanup: new Set(), stops: new WeakMap() };
+      lifetimes.set(node, state);
+    }
+    return state;
+  }
+  function active(node, state) {
+    return !disconnected.has(node) && lifetimes.get(node) === state;
+  }
+  function listen(owner, target, type, fn, options) {
+    target.addEventListener(type, fn, Object.assign({}, options, { signal: lifetime(owner).listeners.signal }));
+  }
+  function observe(owner, observer, target, options) {
+    lifetime(owner).observers.add(observer);
+    observer.observe(target, options);
+    return observer;
+  }
+  function unobserve(owner, observer) {
+    var state = lifetimes.get(owner);
+    if (state && state.observers.delete(observer)) observer.disconnect();
+  }
+  function queued(owner, fn, delay) {
+    var state = lifetime(owner), timers = delay != null, jobs = timers ? state.timers : state.frames;
+    var id = (timers ? later : requestAnimationFrame)(function () {
+      jobs.delete(id);
+      if (active(owner, state)) fn();
+    }, delay);
+    jobs.add(id);
+    return id;
+  }
+  function cleanup(owner, fn) {
+    var state = lifetime(owner);
+    var done = function (disposing) {
+      if (state.cleanup.delete(done)) fn(disposing);
+    };
+    state.cleanup.add(done);
+    return done;
+  }
+  function tabStop(owner, control, value) {
+    if (control.tabIndex === value) return;
+    var stops = lifetime(owner).stops;
+    if (!stops.has(control)) stops.set(control, control.getAttribute('tabindex'));
+    control.tabIndex = value;
+  }
+  function closePanel(panel) {
+    if (panel && panel.matches(':popover-open')) panel.hidePopover();
+  }
+  function within(root, selector) {
+    root = root || document;
+    var nodes = Array.prototype.slice.call(root.querySelectorAll(selector));
+    if (root.matches && root.matches(selector)) nodes.unshift(root);
+    return nodes;
+  }
 
   /* A control marked data-toolbar-skip is part of another, such as a combo
      box's opener (0.72.0), and is never one of the toolbar's stops. */
@@ -90,7 +152,7 @@
        among the rest (0.70.1). */
     Array.prototype.forEach.call(bar.querySelectorAll(CONTROL), function (c) {
       if (c.closest('.menu-panel')) return;
-      if (isField(c)) { if (c.tabIndex !== 0) c.tabIndex = 0; }
+      if (isField(c)) tabStop(bar, c, 0);
       else all.push(c);
     });
     if (on && isField(on)) on = null;
@@ -104,18 +166,18 @@
         keep = all.filter(function (c) { return inSight(c, bar); })[0];
         if (keep && !bar.__stopCheck) {
           bar.__stopCheck = true;
-          requestAnimationFrame(function () { bar.__stopCheck = false; if (!bar.contains(document.activeElement)) stop(bar, null); });
+          queued(bar, function () { bar.__stopCheck = false; if (!bar.contains(document.activeElement)) stop(bar, null); });
         }
       }
       if (keep) {
-        all.forEach(function (c) { var t = c === keep ? 0 : -1; if (c.tabIndex !== t) c.tabIndex = t; });
+        all.forEach(function (c) { tabStop(bar, c, c === keep ? 0 : -1); });
         return;
       }
     }
     var live = controls(bar).filter(function (c) { return !isField(c); });
     if (!live.length) return;
     if (!on || live.indexOf(on) < 0) on = live.filter(function (c) { return c.tabIndex === 0; })[0] || live[0];
-    all.forEach(function (c) { var t = c === on ? 0 : -1; if (c.tabIndex !== t) c.tabIndex = t; });
+    all.forEach(function (c) { tabStop(bar, c, c === on ? 0 : -1); });
   }
 
   /* A menu button is disabled while its rows all are. */
@@ -133,19 +195,21 @@
   }
 
   function enhance(root) {
-    (root || document).querySelectorAll('.toolbar').forEach(enhanceBar);
+    within(root, '.toolbar').forEach(enhanceBar);
   }
 
   /* A toolbar watches only itself (0.69.3): a change inside it updates its
      tab stop and its menu buttons, and a folding toolbar folds again once
      the change is done. Nothing else in the page wakes it. */
   function enhanceBar(bar) {
+      if (disconnected.has(bar)) return;
+      var state = lifetime(bar);
       if (!bar.hasAttribute('role')) bar.setAttribute('role', 'toolbar');
       menus(bar);
       stop(bar, null, true);
       if (bar.__ready) return;
       bar.__ready = true;
-      bar.addEventListener('keydown', function (e) {
+      listen(bar, bar, 'keydown', function (e) {
         if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
         if (e.target.isContentEditable || e.target.closest('.menu-panel')) return;
         if (!/^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) return;
@@ -170,11 +234,12 @@
           next.focus();
         }
       });
-      bar.addEventListener('focusin', function (e) {
+      listen(bar, bar, 'focusin', function (e) {
         var c = e.target.closest(CONTROL);
         if (c && !c.closest('.menu-panel') && !isField(c)) stop(bar, c);
       });
-      new MutationObserver(function (records) {
+      observe(bar, new MutationObserver(function (records) {
+        if (!active(bar, state)) return;
         /* Hosts may replace a label with identical text. Such a replacement
            changes no control or measurement, so keep the existing fold. */
         var changed = records.some(function (r) {
@@ -188,7 +253,7 @@
         menus(bar); stop(bar, null, true);
         bar.__dirty = true;
         if (bar.__fold) soonFit(bar);
-      }).observe(bar, { subtree: true, childList: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ['disabled', 'aria-disabled', 'hidden'] });
+      }), bar, { subtree: true, childList: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ['disabled', 'aria-disabled', 'hidden'] });
   }
 
   /* Folding again in the next frame, once however many changes come
@@ -197,11 +262,11 @@
      headless page runs no frame for a while. pudl:toolbar-fit says when it
      is done. */
   function soonFit(bar) {
-    if (bar.__fitSoon) return;
+    if (disconnected.has(bar) || bar.__fitSoon) return;
     bar.__fitSoon = true;
     var go = function () { if (!bar.__fitSoon) return; bar.__fitSoon = false; fit(bar); };
-    requestAnimationFrame(go);
-    later(go, 100);
+    queued(bar, go);
+    queued(bar, go, 100);
   }
 
   /* === Folding (preview, docs/proposals/toolbar-commands.md) ==============
@@ -263,6 +328,8 @@
      rows that keep the menu open; and a menu as a row that opens it beside
      as a submenu. anchor is what a field's popover stands against. */
   function groupRows(group, panel, anchor) {
+    var bar = group.closest('.toolbar');
+    if (!bar || disconnected.has(bar)) return;
     var C = window.pudlCommands;
     var parts = Array.prototype.filter.call(group.children, function (c) {
       return !c.classList.contains('toolbar-label') && !c.classList.contains('toolbar-fold') && !c.hidden;
@@ -398,21 +465,25 @@
       }
     }
     sync();
+    if (disconnected.has(bar)) return;
+    var state = lifetime(bar);
     var observer = new MutationObserver(function (records) {
+      if (!active(bar, state)) return;
       if (records.some(function (r) {
         var target = r.target.nodeType === 1 ? r.target : r.target.parentElement;
         return target && (!target.closest('.toolbar-fold, .toolbar-more') &&
           !(r.type === 'attributes' && r.attributeName === 'data-toolbar-stage'));
       })) sync();
     });
-    observer.observe(bar, { subtree: true, childList: true, characterData: true, attributes: true });
-    panel.addEventListener('beforetoggle', function done(e) {
-      if (e.newState !== 'closed') return;
-      observer.disconnect(); panel.removeEventListener('beforetoggle', done);
-      var active = document.activeElement, source = active && active.__toolbarSource;
-      if (bar.__fitLater && source && source.tagName === 'A' && !panel.__toolbarNavigating) {
+    observe(bar, observer, bar, { subtree: true, childList: true, characterData: true, attributes: true });
+    var release = cleanup(bar, function (disposing) {
+      unobserve(bar, observer);
+      panel.removeEventListener('beforetoggle', done);
+      if (disposing) { closePanel(rootOf(panel)); return; }
+      var focused = document.activeElement, source = focused && focused.__toolbarSource;
+      if (active(bar, state) && bar.__fitLater && source && source.tagName === 'A' && !panel.__toolbarNavigating) {
         var invoker = panel.previousElementSibling;
-        bar.addEventListener('pudl:toolbar-fit', function recover() {
+        listen(bar, bar, 'pudl:toolbar-fit', function recover() {
           var now = document.activeElement;
           if (now !== document.body && now !== invoker && !panel.contains(now)) return;
           if (source.isConnected && source.hasAttribute('href') && inSight(source, bar) && source.getClientRects().length) source.focus();
@@ -421,6 +492,8 @@
       }
       panel.__toolbarNavigating = false;
     });
+    function done(e) { if (e.newState === 'closed') release(false); }
+    panel.addEventListener('beforetoggle', done);
   }
 
   function headingIn(panel, text) {
@@ -461,6 +534,7 @@
      turn, and so does a row marked to step a value; any other row closes
      the menu and presses the control. */
   function proxyRow(ctl, radio, step) {
+    var owner = ctl.closest('.toolbar'), ownerState = owner && lifetimes.get(owner);
     var r = el('button', 'menu-action', { type: 'button', role: 'menuitem' });
     var state = function () {
       if (ctl.type === 'checkbox' || ctl.type === 'radio') return ctl.checked ? 'true' : 'false';
@@ -485,7 +559,7 @@
     if (ctl.disabled || ctl.getAttribute('aria-disabled') === 'true') r.setAttribute('aria-disabled', 'true');
     var keep = step || (checks && !radio);
     r.addEventListener('click', function (e) {
-      if (r.getAttribute('aria-disabled') === 'true') return;
+      if ((owner && !active(owner, ownerState)) || r.getAttribute('aria-disabled') === 'true') return;
       if (keep) {
         /* The menu script closes a menu when a row is chosen; this one
            stays. */
@@ -520,6 +594,7 @@
   var subUid = 0;
   var NARROW = window.matchMedia ? window.matchMedia('(max-width: 640px)') : { matches: false };
   function subRow(panel, words, glyph, fill, detail) {
+    var root = rootOf(panel), owner = root.__toolbarOwner, state = lifetime(owner);
     var id = 'pudl-sub-' + (++subUid);
     var r = el('button', 'menu-action menubar-has-sub', { type: 'button', role: 'menuitem', id: id + '-row',
       'aria-haspopup': 'menu', 'aria-expanded': 'false', popovertarget: id });
@@ -538,11 +613,12 @@
       'data-menu-placement': 'beside', 'data-menu-anchor': r.id });
     sub.__parentPanel = panel;
     sub.addEventListener('beforetoggle', function (e) {
-      if (e.newState !== 'open') return;
+      if (e.newState !== 'open' || !active(owner, state)) return;
       sub.textContent = '';
       fill(sub);
     });
     sub.addEventListener('toggle', function (e) {
+      if (!active(owner, state)) return;
       var open = e.newState === 'open';
       r.setAttribute('aria-expanded', open ? 'true' : 'false');
       if (open && sub.__keys) {
@@ -553,10 +629,12 @@
       if (!open && (!document.activeElement || document.activeElement === document.body || sub.contains(document.activeElement))) r.focus({ preventScroll: true });
     });
     sub.addEventListener('keydown', function (e) {
+      if (!active(owner, state)) return;
       var back = getComputedStyle(sub).direction === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
       if (e.key === back) { e.preventDefault(); e.stopPropagation(); sub.hidePopover(); r.focus(); }
     });
     r.addEventListener('click', function (e) {
+      if (!active(owner, state)) { e.preventDefault(); return; }
       /* Opening a submenu is not choosing, so the menu stays open; and a
          press on the row of a submenu already open, as one the pointer
          opened by resting there, leaves it open. */
@@ -567,6 +645,7 @@
       drillIn(panel, words, fill);
     });
     r.addEventListener('keydown', function (e) {
+      if (!active(owner, state)) return;
       var into = getComputedStyle(r).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
       if (e.key !== into) return;
       e.preventDefault();
@@ -578,20 +657,23 @@
     /* The pointer resting on a row opens its submenu, and moving onto
        another row of the same panel closes it. */
     r.addEventListener('pointerenter', function (e) {
-      if (e.pointerType !== 'mouse' || NARROW.matches || sub.matches(':popover-open')) return;
+      if (!active(owner, state) || e.pointerType !== 'mouse' || NARROW.matches || sub.matches(':popover-open')) return;
       r.click();
     });
-    panel.addEventListener('pointerover', function (e) {
+    function pointerover(e) {
       var other = e.target.closest && e.target.closest('.menu-action');
       if (other && other !== r && other.parentElement === panel && sub.matches(':popover-open')) sub.hidePopover();
-    });
+    }
+    panel.addEventListener('pointerover', pointerover);
     document.body.appendChild(sub);
-    var root = rootOf(panel);
-    root.addEventListener('toggle', function gone(ev) {
-      if (ev.newState !== 'closed') return;
+    var release = cleanup(owner, function () {
       root.removeEventListener('toggle', gone);
+      panel.removeEventListener('pointerover', pointerover);
+      closePanel(sub);
       sub.remove();
     });
+    function gone(ev) { if (ev.newState === 'closed') release(false); }
+    root.addEventListener('toggle', gone);
     return r;
   }
 
@@ -650,6 +732,7 @@
      its group when the popover closes. */
   var popUid = 0;
   function fieldRow(group, part, field, anchor) {
+    var bar = group.closest('.toolbar'), state = lifetime(bar);
     var words = fieldName(field, part, group);
     var r = el('button', 'menu-action', { type: 'button', role: 'menuitem', 'aria-haspopup': 'dialog' });
     r.appendChild(foldGlyph(field.type === 'search' ? 'search' : 'pencil'));
@@ -659,9 +742,10 @@
     if (field.disabled) r.setAttribute('aria-disabled', 'true');
     r.addEventListener('click', function (e) {
       e.stopPropagation();
-      if (field.disabled) return;
+      if (!active(bar, state) || field.disabled) return;
       var at = anchor || group.querySelector(':scope > .toolbar-fold > .menu-btn');
       closeAll(r.closest('[popover]'));
+      if (!active(bar, state)) return;
       if (at && !at.id) at.id = 'pudl-fold-btn-' + (++popUid);
       var pop = el('div', 'popover toolbar-field-popover', { popover: '', role: 'dialog', 'aria-label': words });
       if (at) pop.setAttribute('data-menu-anchor', at.id);
@@ -669,13 +753,16 @@
       part.parentNode.insertBefore(mark, part);
       pop.appendChild(part);
       document.body.appendChild(pop);
-      pop.addEventListener('toggle', function (ev) {
-        if (ev.newState !== 'closed') return;
-        mark.parentNode.insertBefore(part, mark);
+      var release = cleanup(bar, function (disposing) {
+        pop.removeEventListener('toggle', closed);
+        closePanel(pop);
+        if (mark.parentNode) mark.parentNode.insertBefore(part, mark);
         mark.remove();
         pop.remove();
-        if (at && at.isConnected && (!document.activeElement || document.activeElement === document.body)) at.focus({ preventScroll: true });
+        if (!disposing && active(bar, state) && at && at.isConnected && (!document.activeElement || document.activeElement === document.body)) at.focus({ preventScroll: true });
       });
+      function closed(ev) { if (ev.newState === 'closed') release(false); }
+      pop.addEventListener('toggle', closed);
       pop.showPopover();
       field.focus();
     });
@@ -683,23 +770,25 @@
   }
 
   function setupFold(bar) {
+    if (disconnected.has(bar)) return null;
+    var state = lifetime(bar);
     if (bar.__fold) return bar.__fold;
     bar.__fold = { groups: [] };
     foldParts(bar);
     bar.classList.add('toolbar-fold-ready');
     var pending = 0;
-    var again = function () { if (!pending) pending = requestAnimationFrame(function () { pending = 0; fit(bar); }); };
+    var again = function () { if (active(bar, state) && !pending) pending = queued(bar, function () { pending = 0; fit(bar); }); };
     /* A change of width folds it again in the next frame; a change of what
        it holds, which its own observer sees, once the change is done. */
-    if (window.ResizeObserver) new ResizeObserver(again).observe(bar);
+    if (window.ResizeObserver) observe(bar, new ResizeObserver(again), bar);
     /* A menu's toggle event does not bubble, so it is caught on the way
        down; it fires after the menu has closed. */
-    bar.addEventListener('toggle', function (e) {
+    listen(bar, bar, 'toggle', function (e) {
       if (e.newState !== 'closed' || !bar.__fitLater || !e.target.matches || !e.target.matches('.menu-panel')) return;
       if (bar.querySelector('.menu-panel:popover-open')) return;
       bar.__fitLater = false;
       fit(bar, true);
-    }, true);
+    }, { capture: true });
     bar.__dirty = true;
     fit(bar);
     return bar.__fold;
@@ -731,16 +820,19 @@
         var label = g.querySelector(':scope > .toolbar-label');
         if (!label) {
           label = el('span', 'toolbar-label', { 'aria-hidden': 'true' });
+          generated.add(label);
           label.textContent = name;
         }
         if (g.firstChild !== label) g.insertBefore(label, g.firstChild);
       }
       var wrap = g.querySelector(':scope > .toolbar-fold');
       if (!wrap) {
-        var fold = foldMenu('toolbar-fold', glyph, name || 'More');
+        var fold = foldMenu('toolbar-fold', glyph, name || 'More'), state = lifetime(bar);
+        generated.add(fold.wrap);
+        fold.panel.__toolbarOwner = bar;
         if (menusGroup) fold.wrap.querySelector('.menu-btn').setAttribute('data-toolbar-glyph-only', '');
         fold.panel.addEventListener('beforetoggle', function (e) {
-          if (e.newState !== 'open') return;
+          if (e.newState !== 'open' || !active(bar, state)) return;
           fold.panel.textContent = '';
           groupRows(g, fold.panel);
         });
@@ -750,9 +842,11 @@
     });
     var moreWrap = bar.querySelector(':scope > .toolbar-more');
     if (!moreWrap) {
-      var more = foldMenu('toolbar-more', null, bar.getAttribute('data-toolbar-more-text') || 'More');
+      var more = foldMenu('toolbar-more', null, bar.getAttribute('data-toolbar-more-text') || 'More'), state = lifetime(bar);
+      generated.add(more.wrap);
+      more.panel.__toolbarOwner = bar;
       more.panel.addEventListener('beforetoggle', function (e) {
-        if (e.newState !== 'open') return;
+        if (e.newState !== 'open' || !active(bar, state)) return;
         more.panel.textContent = '';
         var at = more.wrap.querySelector('.menu-btn');
         bar.__fold.groups.forEach(function (g) {
@@ -783,7 +877,7 @@
      or its width has (0.69.3); otherwise the folding it has is still
      right, and measuring would only make the browser lay the page out. */
   function fit(bar, force) {
-    if (!bar.__fold || !bar.isConnected) return;
+    if (disconnected.has(bar) || !bar.__fold || !bar.isConnected) return;
     var w = bar.clientWidth;
     if (!force && !bar.__dirty && w === bar.__fitWidth) return;
     /* Folding while one of its menus is open would take the menu's button
@@ -906,7 +1000,7 @@
   });
 
   function enhanceFolds(root) {
-    (root || document).querySelectorAll('.toolbar[data-toolbar-fold]').forEach(setupFold);
+    within(root, '.toolbar[data-toolbar-fold]').forEach(setupFold);
   }
 
   /* === Glyph-only commands (0.78.0) =======================================
@@ -915,6 +1009,7 @@
      name and its tooltip where it has none. */
   function glyphOnly(root) {
     (root || document).querySelectorAll('.toolbar [data-toolbar-glyph-only]').forEach(function (c) {
+      if (disconnected.has(c.closest('.toolbar'))) return;
       var w = c.querySelector(':scope > .toolbar-words');
       var words = w ? w.textContent.trim() : '';
       if (!words) return;
@@ -930,8 +1025,9 @@
      focus on its first row, and the pointer moving onto another title
      opens that title's menu. */
   function menuBar(mb) {
-    if (mb.__menuBar) return;
+    if (disconnected.has(mb) || mb.__menuBar) return;
     mb.__menuBar = true;
+    lifetime(mb);
     var titles = function () { return Array.prototype.slice.call(mb.querySelectorAll('.menubar-title[popovertarget]')); };
     var panelOf = function (t) { return document.getElementById(t.getAttribute('popovertarget')); };
     titles().forEach(function (t) {
@@ -941,8 +1037,9 @@
       t.setAttribute('aria-expanded', p.matches(':popover-open') ? 'true' : 'false');
       if (!p.hasAttribute('role')) p.setAttribute('role', 'menu');
       if (!p.hasAttribute('aria-label')) p.setAttribute('aria-label', t.textContent.trim());
-      p.addEventListener('toggle', function (e) { t.setAttribute('aria-expanded', e.newState === 'open' ? 'true' : 'false'); });
-      p.addEventListener('keydown', function (e) {
+      listen(mb, p, 'toggle', function (e) { t.setAttribute('aria-expanded', e.newState === 'open' ? 'true' : 'false'); });
+      cleanup(mb, function () { closePanel(p); t.setAttribute('aria-expanded', 'false'); });
+      listen(mb, p, 'keydown', function (e) {
         if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
         var rtl = getComputedStyle(mb).direction === 'rtl';
         var step = e.key === (rtl ? 'ArrowLeft' : 'ArrowRight') ? 1 : e.key === (rtl ? 'ArrowRight' : 'ArrowLeft') ? -1 : 0;
@@ -956,7 +1053,7 @@
         var next = list[(i + step + list.length) % list.length];
         openTitle(next, true);
       });
-      t.addEventListener('pointerenter', function (e) {
+      listen(mb, t, 'pointerenter', function (e) {
         if (e.pointerType !== 'mouse' || p.matches(':popover-open')) return;
         var open = titles().some(function (x) { var q = panelOf(x); return x !== t && q && q.matches(':popover-open'); });
         if (open) openTitle(t, false);
@@ -996,10 +1093,11 @@
      choice is kept in localStorage under the ribbon's id. The chosen tab is
      momentary and is not part of the address. */
   function ribbon(r) {
-    if (r.__ribbon) return;
+    if (disconnected.has(r) || r.__ribbon) return;
     var list = r.querySelector(':scope > .tablist');
     if (!list) return;
     r.__ribbon = true;
+    var state = lifetime(r);
     var tabs = Array.prototype.slice.call(list.querySelectorAll(':scope > [role="tab"]'));
     var rows = Array.prototype.slice.call(r.querySelectorAll(':scope > .toolbar'));
     var rowOf = function (tab, i) { return document.getElementById(tab.getAttribute('aria-controls')) || rows[i]; };
@@ -1020,18 +1118,18 @@
       tabs.forEach(function (t, i) {
         var on = t === tab;
         t.setAttribute('aria-selected', on ? 'true' : 'false');
-        t.tabIndex = on ? 0 : -1;
+        tabStop(r, t, on ? 0 : -1);
         var row = rowOf(t, i);
         if (row) row.hidden = !on;
       });
       if (focus) tab.focus();
     }
     choose(tabs.filter(function (t) { return t.getAttribute('aria-selected') === 'true'; })[0] || tabs[0], false);
-    list.addEventListener('click', function (e) {
+    listen(r, list, 'click', function (e) {
       var tab = e.target.closest('[role="tab"]');
       if (tab && list.contains(tab)) choose(tab, false);
     });
-    list.addEventListener('keydown', function (e) {
+    listen(r, list, 'keydown', function (e) {
       var tab = e.target.closest('[role="tab"]');
       if (!tab || e.altKey || e.ctrlKey || e.metaKey) return;
       var rtl = getComputedStyle(list).direction === 'rtl';
@@ -1051,7 +1149,7 @@
       var w = el('span', 'toolbar-words');
       w.textContent = toggleText;
       b.appendChild(w);
-      b.addEventListener('click', function () { fold(!r.hasAttribute('data-ribbon-folded'), true); });
+      listen(r, b, 'click', function () { fold(!r.hasAttribute('data-ribbon-folded'), true); });
       return b;
     }
     /* The toggle stands beside the tab list in one band, since a tab list
@@ -1073,14 +1171,16 @@
       if (!panel) return;
       chooser.setAttribute('aria-expanded', 'true');
       chooser.setAttribute('aria-controls', panel.id);
-      panel.addEventListener('toggle', function closed(e) {
-        if (e.newState !== 'closed') return;
-        chooser.setAttribute('aria-expanded', 'false'); chooser.removeAttribute('aria-controls');
+      var release = cleanup(r, function (disposing) {
         panel.removeEventListener('toggle', closed);
+        if (disposing) closePanel(panel);
+        chooser.setAttribute('aria-expanded', 'false'); chooser.removeAttribute('aria-controls');
       });
+      function closed(e) { if (e.newState === 'closed') release(false); }
+      panel.addEventListener('toggle', closed);
     }
-    chooser.addEventListener('click', openTabs);
-    chooser.addEventListener('keydown', function (e) { if (e.key === 'ArrowDown') { e.preventDefault(); openTabs(); } });
+    listen(r, chooser, 'click', openTabs);
+    listen(r, chooser, 'keydown', function (e) { if (e.key === 'ArrowDown') { e.preventDefault(); openTabs(); } });
     head.insertBefore(chooser, inTabs);
     chooser.hidden = true;
     function fitTabs() {
@@ -1102,10 +1202,10 @@
     }
     var fitTabsFrame = 0;
     function scheduleTabsFit() {
-      if (!fitTabsFrame) fitTabsFrame = requestAnimationFrame(function () { fitTabsFrame = 0; fitTabs(); });
+      if (active(r, state) && !fitTabsFrame) fitTabsFrame = queued(r, function () { fitTabsFrame = 0; fitTabs(); });
     }
-    if (window.ResizeObserver) { var tabsResize = new ResizeObserver(scheduleTabsFit); tabsResize.observe(head); tabsResize.observe(list); }
-    new MutationObserver(scheduleTabsFit).observe(list, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'style'] });
+    if (window.ResizeObserver) { var tabsResize = observe(r, new ResizeObserver(scheduleTabsFit), head); tabsResize.observe(list); }
+    observe(r, new MutationObserver(scheduleTabsFit), list, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'style'] });
     if (document.fonts) document.fonts.ready.then(scheduleTabsFit);
 
     /* The menu bar the ribbon folds into: a title for each tab, whose menu
@@ -1122,8 +1222,15 @@
       var t = el('button', 'menubar-title menu-btn', { type: 'button', popovertarget: id });
       t.textContent = tab.textContent.trim();
       var p = el('div', 'menu-panel', { id: id, popover: '' });
+      p.__toolbarOwner = row;
       p.addEventListener('beforetoggle', function (e) {
-        if (e.newState !== 'open') return;
+        if (e.newState !== 'open' || !active(r, state) || disconnected.has(row)) return;
+        var release = cleanup(row, function (disposing) {
+          p.removeEventListener('beforetoggle', closed);
+          if (disposing) { closePanel(p); p.textContent = ''; }
+        });
+        function closed(event) { if (event.newState === 'closed') release(false); }
+        p.addEventListener('beforetoggle', closed);
         p.textContent = '';
         Array.prototype.forEach.call(row.querySelectorAll(':scope > .toolbar-group'), function (g, n) {
           if (n) p.appendChild(el('hr', 'menu-sep'));
@@ -1138,6 +1245,12 @@
     bar.append(mb, inBar);
     r.insertBefore(bar, head);
     menuBar(mb);
+    cleanup(r, function () {
+      within(bar, '.menu-panel').forEach(closePanel);
+      if (head.parentNode === r) r.insertBefore(list, head);
+      head.remove(); bar.remove();
+      r.classList.remove('ribbon-ready');
+    });
 
     var key = 'pudl-ribbon:' + (r.id || location.pathname);
     function fold(on, remember) {
@@ -1153,16 +1266,57 @@
     var kept = null;
     try { kept = localStorage.getItem(key); } catch (e) { /* none */ }
     fold(kept === 'folded' || (kept == null && r.hasAttribute('data-ribbon-folded')), false);
-    r.classList.add('ribbon-ready');
+    if (active(r, state)) r.classList.add('ribbon-ready');
   }
 
   function enhanceRibbons(root) {
-    (root || document).querySelectorAll('.ribbon').forEach(ribbon);
-    (root || document).querySelectorAll('.toolbar-group[data-toolbar-menus] .menubar-menu').forEach(menuBar);
+    within(root, '.ribbon').forEach(ribbon);
+    within(root, '.toolbar-group[data-toolbar-menus] .menubar-menu').forEach(menuBar);
     glyphOnly(root);
   }
 
-  window.pudlToolbar = { enhance: function (root) { enhance(root); enhanceFolds(root); enhanceRibbons(root); }, fit: function (bar) { fit(bar, true); } };
+  var COMPONENT = '.toolbar, .ribbon, .toolbar-group[data-toolbar-menus] .menubar-menu, .ribbon-menus .menubar-menu';
+  function disconnect(root) {
+    if (!root) return;
+    var nodes = within(root, COMPONENT);
+    nodes.forEach(function (node) { disconnected.add(node); });
+    nodes.reverse().forEach(function (node) {
+      var state = lifetimes.get(node);
+      if (!state) return;
+      state.observers.forEach(function (o) { o.disconnect(); });
+      state.observers.clear();
+      state.frames.forEach(cancelFrame); state.frames.clear();
+      state.timers.forEach(cancelLater); state.timers.clear();
+      state.listeners.abort();
+      state.cleanup.forEach(function (done) { done(true); });
+      within(node, CONTROL + ', [role="tab"]').forEach(function (control) {
+        if (!state.stops.has(control)) return;
+        var original = state.stops.get(control);
+        if (original === null) control.removeAttribute('tabindex');
+        else control.setAttribute('tabindex', original);
+      });
+      if (node.matches('.toolbar')) {
+        within(node, '.menu-panel').forEach(closePanel);
+        within(node, '.toolbar-label, .toolbar-fold, .toolbar-more').forEach(function (part) { if (generated.has(part)) part.remove(); });
+        within(node, '.toolbar-group').forEach(function (group) { group.removeAttribute('data-toolbar-stage'); });
+        node.classList.remove('toolbar-fold-ready');
+        node.removeAttribute('data-toolbar-more');
+        node.style.removeProperty('--toolbar-most'); node.style.removeProperty('--toolbar-least');
+        delete node.__ready; delete node.__fold; delete node.__fitSoon; delete node.__fitLater;
+        delete node.__fitWidth; delete node.__dirty; delete node.__stopCheck;
+      }
+      delete node.__menuBar; delete node.__ribbon;
+      lifetimes.delete(node);
+    });
+  }
+  window.pudlToolbar = {
+    enhance: function (root) {
+      within(root, COMPONENT).forEach(function (node) { disconnected.delete(node); });
+      enhance(root); enhanceFolds(root); enhanceRibbons(root);
+    },
+    disconnect: disconnect,
+    fit: function (bar) { fit(bar, true); }
+  };
 
   /* Toolbars the page adds later are found among the nodes it adds, not by
      searching the whole page after every change anywhere in it (0.69.3). */
