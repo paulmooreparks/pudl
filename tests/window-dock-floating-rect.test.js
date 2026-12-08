@@ -156,6 +156,109 @@ function assertRect(actual, expected, tol, label) {
     assertRect(await rectOf('notes'), { x: 510, y: 120, w: 680, h: 560 }, 1, 'host resize round trip');
     console.log('PASS authored/restored placements and host-resize behavior remain intact');
 
+    // 6. Dock changes that activate or deactivate room-saving rails (roomRails).
+    await page.goto(FIX + '?shared=1&open=left-panel,right-panel,notes,room-note&top=room-note' +
+      '&d.left=open:left-panel&d.right=open:right-panel' +
+      '&p.left-panel=dock-left:0.06,0.05,0.55,0.65,0.25' +
+      '&p.right-panel=dock-right:0.06,0.05,0.55,0.65,0.25' +
+      '&p.notes=floating:0.1,0.12,0.8,0.56' +
+      '&p.room-note=floating:0,0.14,1,0.5');
+    await page.waitForFunction(() => document.querySelectorAll('.win').length === 4);
+    await settled(page);
+    const roomBase = await rectOf('room-note');
+    const noteRoomBase = await rectOf('notes');
+    assertRect(roomBase, { x: 425, y: 140, w: 850, h: 500 }, 1, 'room-note initial with pinned docks');
+    assertRect(noteRoomBase, { x: 510, y: 120, w: 680, h: 560 }, 1, 'notes initial with pinned docks');
+
+    // Switching left dock to 'auto' while room-note (data-win-room="80rem") is in front
+    // activates room-saving rail on left (40px rail + 425px pinned right, inner 40..1275).
+    await page.evaluate(() => { pudlWindows.dockMode('left', 'auto'); });
+    await settled(page);
+    assert.equal(await page.evaluate(() => document.querySelectorAll('[data-dock-rail]').length), 1);
+    assertRect(await rectOf('room-note'), roomBase, 1, 'room-note preserved when left room rail activates');
+    assertRect(await rectOf('notes'), noteRoomBase, 1, 'notes preserved when left room rail activates');
+
+    // Switching right dock to 'auto' activates room-saving rail on right as well (inner 40..1660).
+    await page.evaluate(() => { pudlWindows.dockMode('right', 'auto'); });
+    await settled(page);
+    assert.equal(await page.evaluate(() => document.querySelectorAll('[data-dock-rail]').length), 2);
+    const innerAutoRail = await page.evaluate(() => {
+      const r = document.querySelector('.win-inner').getBoundingClientRect();
+      return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+    });
+    assertRect(innerAutoRail, { x: 40, y: 0, w: 1620, h: 1000 }, 1, 'inner area with two room rails');
+    const roomAfterAuto = await rectOf('room-note');
+    const noteAfterAuto = await rectOf('notes');
+    assertRect(roomAfterAuto, roomBase, 1, 'room-note preserved under two roomRails');
+    assertRect(noteAfterAuto, noteRoomBase, 1, 'notes preserved under two roomRails');
+    assert.ok(roomAfterAuto.x >= 0 && roomAfterAuto.x + roomAfterAuto.w <= 1700, 'room-note stays inside viewport');
+    assert.ok(noteAfterAuto.x >= 0 && noteAfterAuto.x + noteAfterAuto.w <= 1700, 'notes stays inside viewport');
+
+    // Closing left dock while right stays in a room-saving rail preserves both rects (inner 0..1660).
+    await page.evaluate(() => { pudlWindows.close('left-panel'); });
+    await settled(page);
+    assert.equal(await page.evaluate(() => document.querySelectorAll('[data-dock-rail]').length), 1);
+    assertRect(await rectOf('room-note'), roomBase, 1, 'room-note preserved when closing left dock beside right room rail');
+    assertRect(await rectOf('notes'), noteRoomBase, 1, 'notes preserved when closing left dock beside right room rail');
+
+    // Raising notes (no data-win-room) deactivates right room rail (expands to 425px, inner 0..1275):
+    // both 425..1275 and 510..1190 fit and preserve their pixel rects.
+    await page.evaluate(() => { pudlWindows.raise('notes'); });
+    await settled(page);
+    assert.equal(await page.evaluate(() => document.querySelectorAll('[data-dock-rail]').length), 0);
+    assertRect(await rectOf('notes'), noteRoomBase, 1, 'notes preserved when right room rail expands');
+    assertRect(await rectOf('room-note'), roomBase, 1, 'room-note preserved when right room rail expands');
+    console.log('PASS dock changes activating and deactivating room-saving rails use authoritative inner geometry');
+
+    // 7. Content-sized floating windows preserve position without overriding intrinsic sizing.
+    await page.goto(FIX + '?shared=1&open=left-panel,right-panel,palette&top=palette' +
+      '&p.left-panel=dock-left:0.06,0.05,0.55,0.65,0.25' +
+      '&p.right-panel=dock-right:0.06,0.05,0.55,0.65,0.25' +
+      '&p.palette=floating:0.1,0.12,0.4,0.4');
+    await page.waitForFunction(() => document.querySelectorAll('.win').length === 3);
+    await settled(page);
+    const paletteBase = await rectOf('palette');
+    assertRect({ x: paletteBase.x, y: paletteBase.y, w: 0, h: 0 }, { x: 510, y: 120, w: 0, h: 0 }, 1, 'content-sized initial pos');
+
+    await page.evaluate(() => { pudlWindows.dockMode('left', 'rail'); pudlWindows.dockMode('right', 'rail'); });
+    await settled(page);
+    assertRect(await rectOf('palette'), paletteBase, 1, 'content-sized preserved across minimize to rails');
+
+    await page.evaluate(() => { pudlWindows.close('left-panel'); pudlWindows.close('right-panel'); });
+    await settled(page);
+    assertRect(await rectOf('palette'), paletteBase, 1, 'content-sized preserved across closing docks');
+
+    await page.evaluate(async () => {
+      await pudlWindows.open('left-panel');
+      await pudlWindows.open('right-panel');
+      pudlWindows.raise('palette');
+    });
+    await settled(page);
+    assertRect(await rectOf('palette'), paletteBase, 1, 'content-sized preserved across reopening docks');
+
+    // Intrinsic content growth still determines the content-sized window's size.
+    const intrinsicCheck = await page.evaluate(() => {
+      const el = document.querySelector('.win[data-win="palette"]');
+      const before = el.getBoundingClientRect().height;
+      document.getElementById('palette-box').style.height = '180px';
+      const after = el.getBoundingClientRect().height;
+      return { styleW: el.style.width, styleH: el.style.height, deltaH: Math.round(after - before) };
+    });
+    assert.equal(intrinsicCheck.styleW, '');
+    assert.equal(intrinsicCheck.styleH, '');
+    closeTo(intrinsicCheck.deltaH, 60, 1, 'content-sized grows intrinsically after dock transitions');
+
+    // Overlapping dock minimally translates content-sized window without altering intrinsic size.
+    await page.goto(FIX + '?shared=1&open=palette&top=palette&p.palette=floating:' + (180 / 1700).toFixed(6) + ',0.12,0.4,0.4');
+    await page.waitForFunction(() => document.querySelectorAll('.win').length === 1);
+    await settled(page);
+    const paletteOverlapBefore = await rectOf('palette');
+    assertRect({ x: paletteOverlapBefore.x, y: paletteOverlapBefore.y, w: 0, h: 0 }, { x: 180, y: 120, w: 0, h: 0 }, 1, 'content-sized overlap initial pos');
+    await page.evaluate(async () => { await pudlWindows.open('left-panel'); pudlWindows.raise('palette'); });
+    await settled(page);
+    assertRect(await rectOf('palette'), { x: 425, y: 120, w: paletteOverlapBefore.w, h: paletteOverlapBefore.h }, 1, 'content-sized translates minimally with intrinsic size preserved');
+    console.log('PASS content-sized floating windows preserve position across dock transitions without overriding intrinsic sizing');
+
     assert.deepEqual(errors, []);
   } catch (error) {
     primary = error;
