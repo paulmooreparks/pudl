@@ -2325,6 +2325,34 @@ button.link {
 .card-subtitle { margin: 0 0 6px; font-size: var(--text-sm); font-weight: 600; color: var(--text-muted); }
 .card-desc { margin: 0 0 var(--space-3); font-size: var(--text-sm); color: var(--text-muted); }
 
+/* A structured plain card uses .card-head, .card-body and .card-actions,
+   keeping .card padding intact whenever those structural parts are absent.
+   At the foot of a plain card, .push-end (or a final destructive button or
+   action form when not alone) aligns to the inline end while staying last in
+   document and tab order. */
+.card:has(> .card-head, > .card-body, > .card-actions) { padding: 0; }
+.card > .card-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2);
+  padding: var(--space-3) var(--space-4); min-width: 0;
+}
+.card > .card-head > .card-title { margin: 0; min-width: 0; }
+.card > .card-head > :is(.card-subtitle, .card-desc) { flex: 1 0 100%; margin: 2px 0 0; }
+.card > .card-head > .push-end { margin-inline-start: auto; }
+.card > .card-body { padding: 4px var(--space-4) var(--space-4); min-width: 0; }
+.card > .card-body:first-child { padding-top: var(--space-4); }
+.card > .card-body > :last-child { margin-bottom: 0; }
+.card > .card-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border);
+}
+.card > .card-actions > form {
+  margin: 0; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+}
+.card > .card-actions > :is(.push-end, form:has(> .push-end)),
+.card:not(.disclosure) > .card-actions > :is(.btn-danger, form:has(> .btn-danger)):last-child:not(:first-child) {
+  margin-inline-start: auto;
+}
+
 /* A disclosure card opens and closes by one raised toggle at the start of
    its head, the tree's toggle, since a card is read and not pressed; the
    rest of the head is flat. The summary shows while the card is closed,
@@ -2402,6 +2430,32 @@ button.link {
 .settings-actions form { margin: 0; }
 .settings-status { margin: var(--space-2) 0 0; min-height: 1.5em; color: var(--text-muted); }
 .settings-status:empty { display: none; }
+
+/* === Asymmetric record page grid =========================================
+   A two-column card grid for record pages: a wide main column beside a
+   narrower side column, bounded by --page-grid-max (72rem) so laptop and
+   desktop widths show no dead gap, stacking in document order at 840px or
+   less of the grid container's width. */
+.page-grid-wrap { container: pg / inline-size; min-width: 0; }
+.page-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+  max-width: var(--page-grid-max, 72rem);
+  margin-inline: auto;
+  padding: var(--space-4);
+}
+.page-grid > .span-all { grid-column: 1 / -1; }
+.page-grid-main, .page-grid-side {
+  display: flex; flex-direction: column; gap: var(--space-4); min-width: 0;
+}
+@container pg (max-width: 840px) {
+  .page-grid { grid-template-columns: minmax(0, 1fr); padding: var(--space-3); }
+}
+@media (max-width: 840px) {
+  .page-grid:not(.page-grid-wrap > .page-grid) { grid-template-columns: minmax(0, 1fr); padding: var(--space-3); }
+}
 
 /* === Key/value table for read-only record fields ======================== */
 /* Detail panes use this for displayed-only fields, not fake input boxes
@@ -3604,6 +3658,46 @@ a.seg-choice { text-decoration: none; }
   .row-editor tbody tr:has(> td.row-editor-remove) > td:first-child { padding-inline-end: 36px; }
 }
 
+/* === Configurable item lists =============================================
+   A list of items edited in place: bordered rows, each with an editable
+   field and quiet detail line in the start column and text actions aligned
+   in one inline-end column, plus a single-line add row beneath. At 440px
+   of the wrap's width or less, row actions stack beneath the detail line. */
+.item-list-wrap { container: il / inline-size; min-width: 0; }
+.item-list {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--space-2);
+  list-style: none; margin: 0; padding: 0;
+}
+.item-list-row {
+  grid-column: 1 / -1;
+  display: grid; grid-template-columns: subgrid; align-items: start;
+  column-gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.item-list-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.item-list-main > :is(.form-input, .form-select-wrap) { width: 100%; min-width: 0; }
+.item-list-main > .form-select-wrap > .form-select { width: 100%; }
+.item-list-detail { margin: 0; font-size: var(--text-xs); line-height: 1.35; color: var(--text-muted); }
+.item-list-actions {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+  gap: var(--space-1); padding-top: 4px; white-space: nowrap;
+}
+.item-list-actions > form {
+  margin: 0; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1);
+}
+.item-list-add {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.item-list-add > .form-input { flex: 1 1 12rem; min-width: 0; }
+.item-list-add > .btn { flex: 0 0 auto; }
+@container il (max-width: 440px) {
+  .item-list { grid-template-columns: minmax(0, 1fr); }
+  .item-list-row { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-2); }
+  .item-list-actions { justify-content: flex-start; padding-top: 0; }
+}
+
 /* === Zoom ================================================================
    Zoom Out, the scale, Zoom In and Fit, above a viewport that scrolls a
    picture larger than itself. The buttons are raised, the scale is flat,
@@ -4050,7 +4144,7 @@ del.diff-word { text-decoration-color: var(--diff-del); }
           --category-5: CanvasText; --category-6: CanvasText; --category-7: CanvasText; --category-8: CanvasText; }
   :focus-visible { outline: 2px solid Highlight !important; outline-offset: 2px !important; }
   .btn, .icon-btn, .seg button, .seg a, .form-input, .form-select, .form-textarea, .md-filter,
-  .switch-track, .switch-thumb, .menu-panel, .dialog, .card, .section-tab,
+  .switch-track, .switch-thumb, .menu-panel, .dialog, .card, .item-list-row, .section-tab,
   .filter-chip, .filter-chip-x, .status-area { border: 1px solid CanvasText; }
   .status-item:is(:hover, :active) { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .status-item > .glyph { forced-color-adjust: none; background: CanvasText; }

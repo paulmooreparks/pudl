@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cedar Dispatch Policy, a PUDL Sample</title>
+  <script src="../dist/pudl-theme.js"></script>
+  <link rel="stylesheet" href="../dist/pudl.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#records">Harbor Ops</a>
+    <nav class="hstack gap-3" aria-label="Primary">
+      <a href="#records" aria-current="page">Records</a>
+      <a href="#schedules">Schedules</a>
+      <a href="#settings">Settings</a>
+    </nav>
+    <div class="topbar-chrome">
+      <button class="theme-toggle" type="button" aria-label="Switch light and dark" onclick="pudlToggleTheme()"></button>
+      <a class="topbar-pill" href="../reference.html">PUDL reference</a>
+    </div>
+  </header>
+
+  <div class="page-grid-wrap">
+    <main class="page-grid">
+      <div class="hstack align-baseline gap-2 span-all">
+        <div>
+          <h1 style="margin: 0; font-size: var(--text-xl);">Cedar Dispatch Policy</h1>
+          <p class="card-desc" style="margin: 0;">Record POL-2048 &middot; Pacific Northwest dispatch unit</p>
+        </div>
+        <span class="badge push-end" data-state="working">Active</span>
+      </div>
+
+      <div class="page-grid-main">
+        <section class="card" aria-labelledby="details-heading">
+          <div class="card-head">
+            <h2 id="details-heading" class="card-title">Policy Details</h2>
+            <span class="chip push-end">Revision 4</span>
+            <p class="card-desc">Core routing settings for this dispatch policy.</p>
+          </div>
+          <div class="card-body">
+            <form id="policy-form" class="vstack gap-3" method="post" action="/policies/2048">
+              <div class="auto-grid gap-3" style="--grid-min: 260px;">
+                <div class="form-group">
+                  <label class="form-label" for="policy-name">Policy Name</label>
+                  <input id="policy-name" class="form-input" name="name" type="text" value="Cedar Dispatch Policy" required>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="policy-region">Region</label>
+                  <span class="form-select-wrap">
+                    <select id="policy-region" class="form-select" name="region">
+                      <option selected>Pacific Northwest</option>
+                      <option>Great Lakes</option>
+                      <option>Atlantic Corridor</option>
+                    </select>
+                  </span>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="policy-note">Routing Note</label>
+                <textarea id="policy-note" class="form-textarea" name="note" rows="3">Assign standard parcels to Operations first; route urgent cold-chain stops to Field Support before 16:00 local time.</textarea>
+              </div>
+            </form>
+          </div>
+          <div class="card-actions">
+            <button type="submit" form="policy-form" class="btn btn-primary">Save Changes</button>
+            <button type="reset" form="policy-form" class="btn">Reset</button>
+            <form class="push-end" method="post" action="/policies/2048/delete">
+              <button type="submit" class="btn btn-danger">Delete Policy</button>
+            </form>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="categories-heading">
+          <div class="card-head">
+            <h2 id="categories-heading" class="card-title">Allowed Categories</h2>
+            <p class="card-desc">Categories permitted when assigning deliveries under this policy.</p>
+          </div>
+          <div class="card-body">
+            <div class="item-list-wrap">
+              <ul class="item-list" aria-label="Allowed categories">
+                <li class="item-list-row">
+                  <div class="item-list-main">
+                    <input class="form-input" type="text" value="Operations" aria-label="Category name: Operations">
+                    <p class="item-list-detail">Used in 18 active routes &middot; Default category</p>
+                  </div>
+                  <div class="item-list-actions">
+                    <button type="button" class="btn btn-sm">Retire</button>
+                  </div>
+                </li>
+
+                <li class="item-list-row">
+                  <div class="item-list-main">
+                    <input class="form-input" type="text" value="Field Support" aria-label="Category name: Field Support">
+                    <p class="item-list-detail">Used in 6 active routes &middot; Edited just now</p>
+                  </div>
+                  <div class="item-list-actions">
+                    <button type="button" class="btn btn-sm">Save</button>
+                    <button type="button" class="btn btn-sm">Retire</button>
+                  </div>
+                </li>
+
+                <li class="item-list-row">
+                  <div class="item-list-main">
+                    <input class="form-input" type="text" value="Seasonal Intake" aria-label="Category name: Seasonal Intake">
+                    <p class="item-list-detail">Unused &middot; Added 19 Nov</p>
+                  </div>
+                  <div class="item-list-actions">
+                    <button type="button" class="btn btn-sm btn-danger">Remove</button>
+                  </div>
+                </li>
+
+                <li class="item-list-row">
+                  <div class="item-list-main">
+                    <input class="form-input" type="text" value="Night Courier" readonly aria-label="Category name: Night Courier (retired)">
+                    <p class="item-list-detail">Retired 14 Oct &middot; Kept for historical records</p>
+                  </div>
+                  <div class="item-list-actions">
+                    <button type="button" class="btn btn-sm">Restore</button>
+                  </div>
+                </li>
+              </ul>
+
+              <form class="item-list-add" method="post" action="/policies/2048/categories" aria-label="Add category">
+                <input class="form-input" type="text" name="category" placeholder="New category name" aria-label="New category name">
+                <button type="submit" class="btn">Add Category</button>
+              </form>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="page-grid-side" aria-label="Record summary">
+        <section class="card" aria-labelledby="summary-heading">
+          <div class="card-head">
+            <h2 id="summary-heading" class="card-title">Summary</h2>
+          </div>
+          <div class="card-body">
+            <table class="kv-table">
+              <tbody>
+                <tr>
+                  <th scope="row">Record ID</th>
+                  <td>POL-2048</td>
+                </tr>
+                <tr>
+                  <th scope="row">Owner</th>
+                  <td>M. Alvarez</td>
+                </tr>
+                <tr>
+                  <th scope="row">Updated</th>
+                  <td>8 Dec 2026</td>
+                </tr>
+                <tr>
+                  <th scope="row">Categories</th>
+                  <td>3 active, 1 retired</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="lifecycle-heading">
+          <div class="card-head">
+            <h2 id="lifecycle-heading" class="card-title">Lifecycle</h2>
+            <p class="card-desc">Export a snapshot before archiving this policy.</p>
+          </div>
+          <div class="card-body">
+            <p class="card-desc" style="margin: 0;">Archived policies remain readable in reports and stop accepting new dispatch assignments.</p>
+          </div>
+          <div class="card-actions">
+            <button type="button" class="btn btn-sm">Export JSON</button>
+            <button type="button" class="btn btn-sm btn-danger push-end">Archive</button>
+          </div>
+        </section>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
