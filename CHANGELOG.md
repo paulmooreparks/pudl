@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.116.1 (2026-12-09)
+
+- Action manifests in `dist/pudl-actions-core.js` and `dist/pudl-actions.js` now validate all structural action requirements first and omit only actions whose `handles` verb is not declared by their applet, recording each omission in `problems()` while keeping valid ordinary siblings and declared `handles` siblings discoverable and invocable through `catalog()`, `describe()`, `invoke()` and `run()`. Empty manifests with zero remaining entries are omitted from the published catalogue.
+
+Projects should replace the complete matching distribution. No host integration changes are required.
+
 ## 0.116.0 (2026-12-08)
 
 - Plain `.card` containers accept direct `.card-head`, `.card-body` and `.card-actions` bands matching disclosure cards, dropping outer card padding only when those direct child bands are present while leaving unparted plain cards and `.card.disclosure` unchanged. Footers support author-controlled `<form>` actions and keep destructive commands last in DOM and Tab order while separating them visually to the inline end.
