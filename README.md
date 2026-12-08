@@ -315,6 +315,47 @@ Three classes arrange components in a page, a pane or a window, so a project nee
 </form>
 ```
 
+For an asymmetric record page with a primary column and a narrower summary column, wrap `.page-grid` inside `.page-grid-wrap`. The grid splits into `minmax(0, 2fr) minmax(17rem, 1fr)` aligned at the top (`736px` main and `368px` side at the default `72rem` cap of `--page-grid-max`), which keeps both columns close together with no dead gap at laptop and desktop widths. A header or notice can span both columns with `.span-all`, and when `.page-grid-wrap` narrows to `840px` or less the grid stacks `.page-grid-main` above `.page-grid-side` in document order.
+
+```html
+<div class="page-grid-wrap">
+  <main class="page-grid">
+    <div class="hstack align-baseline span-all">
+      <h1>Record Title</h1>
+      <span class="badge positive push-end">Active</span>
+    </div>
+    <div class="page-grid-main">…</div>
+    <aside class="page-grid-side" aria-label="Record summary">…</aside>
+  </main>
+</div>
+```
+
+## Cards
+
+A plain `.card` holds a `.card-title`, an optional `.card-subtitle`, and a `.card-desc` directly inside its default padding. When a card needs separated bands matching a disclosure card, place `.card-head`, `.card-body`, and a foot `.card-actions` row directly inside `.card`. Only cards with those direct child parts drop outer card padding; existing plain cards without them keep their normal padding.
+
+```html
+<section class="card" aria-labelledby="policy-heading">
+  <div class="card-head">
+    <h2 id="policy-heading" class="card-title">Policy Details</h2>
+    <span class="chip push-end">Revision 4</span>
+    <p class="card-desc">Core routing settings for this policy.</p>
+  </div>
+  <div class="card-body">
+    <form id="policy-form" method="post" action="/policies/2048">…</form>
+  </div>
+  <div class="card-actions">
+    <button type="submit" form="policy-form" class="btn btn-primary">Save Changes</button>
+    <button type="reset" form="policy-form" class="btn">Reset</button>
+    <form class="push-end" method="post" action="/policies/2048/delete">
+      <button type="submit" class="btn btn-danger">Delete Policy</button>
+    </form>
+  </div>
+</section>
+```
+
+Authors control `<form>` placement and button DOM order. Keep the destructive command last in the DOM so keyboard Tab order reaches primary and neutral actions first, and add `.push-end` (or place a `.btn-danger` button or `<form>` holding `.btn-danger` last in a plain card footer with other actions) so it separates visually to the inline end while remaining last in reading and focus order. [The record page sample](samples/record-page.html) demonstrates these bands alongside `.page-grid` and `.item-list`.
+
 ## Settings panels
 
 A settings panel is a column of cards, one for each group of settings, 12px apart and at most 720px wide, centred in a page or filling a window. Each card has its title, a muted description, its controls and a row of the buttons that act on that group; a status line under the row says what the last action did and takes no room while it is empty.
@@ -1098,6 +1139,28 @@ Four components arrived in 0.60.0 (`docs/proposals/flow-ui-controls.md`), each r
 A **disclosure card** is `.card.disclosure` with a `.card-head` holding a `.card-toggle` button, the `.card-title`, any chips and a `.card-summary`, then a `.card-body` and an optional `.card-actions` foot. The toggle is drawn as a tree's toggle, and it is the only part of the head that can be pressed: a flat head that responds to a press is what the card replaces. The server writes `aria-expanded` on the toggle, and `pudl-disclose.js` hides the body and foot while it is false and the summary while it is true, sets `aria-controls`, names an unnamed toggle for the title, and fires `pudl:disclose` on the card with `detail.open`. `pudlDisclose.set(card, open)` opens or closes one from script. Without the script every part shows.
 
 A **row editor** is a `table.row-editor` in a `.row-editor-wrap`, with flat `th` headings, one field per `td` (each with `data-label` for the stacked layout and an `aria-label` that says its row, such as "Name of input 2"), a `td.row-editor-remove` holding an `.icon-btn.danger[data-row-remove]`, an optional `tr.row-editor-more` whose one cell spans the columns, and a `.btn.row-editor-add[data-row-add]` beneath, led by the `plus` glyph. At 480px of the editor's own width each row stacks its fields under their headings. `pudl-rows.js` answers Remove by firing `pudl:row-remove` on the row, cancelable with `detail.index`, then removing it and focusing the next row's first field, else the previous row's, else Add; Add fires `pudl:row-add` on the editor, and the host appends its row with `pudlRows.add(editor, row)`, which focuses it. A host that redraws from its model cancels the removal and calls `pudlRows.focusAfter(editor, index)`.
+
+A **configurable item list** is `.item-list-wrap` holding `ul.item-list` of `li.item-list-row` rows and an optional `form.item-list-add` beneath, for lists whose items edit in place beside quiet status details and text action buttons such as Save, Retire, Remove or Restore. Each row uses CSS subgrid across `.item-list-main` (holding the `.form-input` and optional `p.item-list-detail`) and `.item-list-actions` so every row's text actions align in one inline-end column regardless of how many actions a row carries, while author forms inside `.item-list-actions` align cleanly on the row. The `.item-list-add` row keeps its `.form-input` and `.btn` on one line, and when `.item-list-wrap` narrows to 440px or less, each row stacks `.item-list-actions` below `.item-list-detail`.
+
+```html
+<div class="item-list-wrap">
+  <ul class="item-list" aria-label="Allowed categories">
+    <li class="item-list-row">
+      <div class="item-list-main">
+        <input class="form-input" type="text" value="Operations" aria-label="Category name: Operations">
+        <p class="item-list-detail">Used in 18 active routes · Default category</p>
+      </div>
+      <div class="item-list-actions">
+        <button type="button" class="btn btn-sm">Retire</button>
+      </div>
+    </li>
+  </ul>
+  <form class="item-list-add" method="post" action="/policies/2048/categories" aria-label="Add category">
+    <input class="form-input" type="text" name="name" placeholder="New category name" aria-label="New category name">
+    <button type="submit" class="btn">Add Category</button>
+  </form>
+</div>
+```
 
 A **zoom group** is `.zoom[role="group"]` with `[data-zoom="out"]` and `[data-zoom="in"]` glyph buttons carrying `minus` and `plus`, an `output.zoom-scale[aria-live="polite"]` and a `[data-zoom="fit"]` button, above a `.zoom-viewport` that `data-zoom-for` names by id, or that follows the group. `pudl-zoom.js` scales the viewport's first `svg` or `img` between `data-zoom-min` and `data-zoom-max` (5% and 800%) by `data-zoom-step` (1.25), keeping the viewport's middle in place, fits on load unless `data-zoom-scale` gives a scale, answers Ctrl with Plus, Minus, 0 and the wheel while the viewport has focus, and fires `pudl:zoom` with `detail.scale` and `detail.fit`. `pudlZoom.set`, `fit`, `state` and `refresh` work on a viewport from script.
 
