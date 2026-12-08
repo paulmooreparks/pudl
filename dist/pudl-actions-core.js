@@ -13,12 +13,16 @@
      compile(lib, schema, where)    a validator, or throws
      check(validator, value, what)  throws with the first specific error
      asJSON(value, what)            the value, round-tripped as JSON
-     checkManifest(lib, m, ids, declares, capabilities)
-                                    the manifest's actions as entries
-                                    { action, local, provider, input, output },
-                                    or throws; declares(verb) says whether
-                                    the applet has that handles verb
-     publicAction(a), publicManifest(m)   what callers see
+     checkManifest(lib, m, ids, declares, capabilities, problems)
+                                    the manifest's valid, available actions as
+                                    entries { action, local, provider, input,
+                                    output }, or throws on manifest or action
+                                    errors; declares(verb) says whether the
+                                    applet has that handles verb, and an
+                                    action naming an undeclared handles verb is
+                                    omitted from entries and reported through
+                                    problems while valid siblings remain
+     publicAction(a), publicManifest(m, entries)   what callers see
      accept(rec, entry, result, describe) the output a handler's result
                                     becomes, with its artifacts recorded on rec
      checkRequest(q)                a person's question, checked */
@@ -86,7 +90,9 @@
 
   /* === Manifests ========================================================== */
 
-  function checkManifest(lib, m, ids, declares, capabilities) {
+  var checked = new WeakMap();
+
+  function checkManifest(lib, m, ids, declares, capabilities, problems) {
     var caps = capabilities || CAPABILITIES;
     if (!m || typeof m !== 'object') throw new Error('the manifest is not an object');
     if (!PROVIDER_ID.test(m.id || '') || ids[m.id]) throw new Error('invalid or duplicate provider id');
@@ -95,8 +101,8 @@
     if (typeof m.title !== 'string' || !m.title) throw new Error('the manifest has no title');
     if (!Array.isArray(m.actions) || !m.actions.length) throw new Error('the manifest has no actions');
     if (m.module != null && typeof m.module !== 'string') throw new Error('module must be a path');
-    var seen = {};
-    return m.actions.map(function (a) {
+    var seen = {}, entries = [], skipped = [];
+    m.actions.forEach(function (a) {
       var local = a && typeof a.ref === 'string' && a.ref.indexOf(m.id + '/') === 0 ? a.ref.slice(m.id.length + 1) : null;
       if (!local || !ACTION_ID.test(local) || seen[a.ref]) throw new Error('invalid or duplicate action ' + (a && a.ref));
       seen[a.ref] = true;
@@ -108,13 +114,24 @@
       var input = compile(lib, a.inputSchema, a.ref + ' input schema');
       var output = compile(lib, a.outputSchema, a.ref + ' output schema');
       if (a.handles != null) {
-        if (!declares(a.handles)) throw new Error(a.ref + ' handles ' + a.handles + ', which the applet does not declare');
+        if (typeof a.handles !== 'string' || !a.handles) throw new Error(a.ref + ' has no valid handles verb');
         if (a.capabilities.indexOf('window.open') < 0) throw new Error(a.ref + ' opens a window without window.open');
+        if (!declares || !declares(a.handles)) {
+          skipped.push(a.ref + ' handles ' + a.handles + ', which the applet does not declare');
+          return;
+        }
       } else if (!m.module && !a.live) {
         throw new Error(a.ref + ' has no module to run it');
       }
-      return { action: a, local: local, provider: m, input: input, output: output };
+      entries.push({ action: a, local: local, provider: m, input: input, output: output });
     });
+    if (Array.isArray(problems)) {
+      skipped.forEach(function (p) { problems.push(m.id + ': ' + p); });
+    } else if (typeof problems === 'function') {
+      skipped.forEach(function (p) { problems(p); });
+    }
+    checked.set(m, entries);
+    return entries;
   }
 
   var PUBLIC_ACTION = ['ref', 'title', 'description', 'inputSchema', 'outputSchema', 'capabilities', 'replay'];
@@ -123,8 +140,9 @@
     PUBLIC_ACTION.forEach(function (k) { if (a[k] !== undefined) out[k] = a[k]; });
     return JSON.parse(JSON.stringify(out));
   }
-  function publicManifest(m) {
-    return { id: m.id, version: m.version, title: m.title, description: m.description || '', apiVersion: 1, actions: m.actions.map(publicAction) };
+  function publicManifest(m, entries) {
+    var list = entries || (checked.has(m) ? checked.get(m) : m.actions);
+    return { id: m.id, version: m.version, title: m.title, description: m.description || '', apiVersion: 1, actions: list.map(function (a) { return publicAction(a && a.action ? a.action : a); }) };
   }
 
   /* === Results ============================================================ */

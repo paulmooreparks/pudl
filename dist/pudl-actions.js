@@ -50,8 +50,12 @@
    Requests are actions. An action with handles is one of the applet's
    handles verbs, answered by bringing its window, as pudlApplets.request
    does, or on a page without windows its page in a new tab, so an action
-   never navigates the page that called it. Every handles verb an applet
-   declares without such an action is published for it as <applet>/<verb>@1.
+   never navigates the page that called it. An action whose handles verb
+   the applet does not declare is unavailable in the catalog and
+   identified in problems(), while ordinary sibling actions and declared
+   handling actions in the manifest stay available. Every handles verb an
+   applet declares without such an action is published for it as
+   <applet>/<verb>@1.
 
    Capabilities are a closed list. PUDL's are artifact.create,
    attention.request, notification.post and window.open; a project adds its
@@ -70,7 +74,7 @@
      pudlApplets.invoke(ref, input, opts)  its record, once done, failed,
                                            cancelled or waiting for a person
      pudlApplets.status(id), wait(id), cancel(id), artifact(id), invocations()
-     pudlApplets.problems()                manifests that were refused, and why
+     pudlApplets.problems()                manifests or actions that were refused, and why
    opts: id, owner { kind, id }, grant, runMs (60 s), answerMs (10 min).
    pudl:applet-invocation fires on the document as each record changes.
 
@@ -200,18 +204,20 @@
     var state = { manifests: [], actions: {}, problems: [] };
     var ids = {}, caps = capabilityList();
     function add(source, m) {
-      var entries = C.checkManifest(lib, m, ids, function (verb) { return !!(source.handles && source.handles[verb]); }, caps);
+      var entries = C.checkManifest(lib, m, ids, function (verb) {
+        return !!(source.handles && Object.prototype.hasOwnProperty.call(source.handles, verb) && source.handles[verb]);
+      }, caps, state.problems);
       ids[m.id] = true;
       entries.forEach(function (e) { e.source = source; state.actions[e.action.ref] = e; });
-      state.manifests.push(C.publicManifest(m));
+      if (entries.length) state.manifests.push(C.publicManifest(m, entries));
+      return entries;
     }
     loaded.forEach(function (l) {
       if (l.error) { state.problems.push(l.error); return; }
       var s = l.source, covered = {};
       if (l.manifest) {
         try {
-          add(s, l.manifest);
-          (l.manifest.actions || []).forEach(function (a) { if (a.handles) covered[a.handles] = true; });
+          add(s, l.manifest).forEach(function (e) { if (e.action.handles) covered[e.action.handles] = true; });
         } catch (err) {
           state.problems.push((l.manifest && l.manifest.id || s.applet || s.manifest) + ': ' + err.message);
         }
