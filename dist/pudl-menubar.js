@@ -309,6 +309,7 @@
     var name, titles = [], into = {};
     if (src.kind === 'applet') {
       var m = src.applet.menus ? src.applet.menus() : null;
+      if (m && m.none === true) return null;
       if (m && Array.isArray(m.titles) && m.titles.length) {
         titles = m.titles.map(function (t) { return { id: menuId(t.label, t.id), label: String(t.label || ''), items: normal(t.items || [], t.reasons || m.reasons), mnemonic: t.mnemonic ? String(t.mnemonic) : undefined, glyph: t.glyph ? String(t.glyph) : null }; });
         if (m.into) Object.keys(m.into).forEach(function (k) { into[k] = normal(m.into[k] || [], m.reasons); });
