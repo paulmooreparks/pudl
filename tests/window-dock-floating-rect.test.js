@@ -259,6 +259,65 @@ function assertRect(actual, expected, tol, label) {
     assertRect(await rectOf('palette'), { x: 425, y: 120, w: paletteOverlapBefore.w, h: paletteOverlapBefore.h }, 1, 'content-sized translates minimally with intrinsic size preserved');
     console.log('PASS content-sized floating windows preserve position across dock transitions without overriding intrinsic sizing');
 
+    // 8. Provisional roomRails rollback when nextInner equals lastInner leaves placements untouched.
+    await resize(page, { width: 1200, height: 800 });
+    await page.goto(FIX + '?shared=1&open=left-panel,room-note,notes&top=notes' +
+      '&p.left-panel=dock-left:0.06,0.05,0.55,0.75,0.25' +
+      '&p.room-note=floating:0.1,0.1,0.18,0.5' +
+      '&p.notes=floating:0.55,0.2,0.3,0.4');
+    await page.waitForFunction(() => document.querySelectorAll('.win').length === 3);
+    await settled(page);
+    await page.evaluate(() => {
+      document.querySelector('.win[data-win="room-note"]').setAttribute('data-win-room', '180px');
+    });
+
+    const snapshot = () => page.evaluate(() => {
+      const layer = document.querySelector('[data-win-layer]');
+      const q = new URLSearchParams(location.search);
+      return {
+        dockLeft: getComputedStyle(layer).getPropertyValue('--dock-left').trim(),
+        rails: document.querySelectorAll('[data-dock-rail]').length,
+        top: pudlWindows.state().top,
+        urlTop: q.get('top'),
+        urlRoom: q.get('p.room-note'),
+        urlNotes: q.get('p.notes')
+      };
+    });
+
+    const rollbackBefore = await snapshot();
+    const rollbackRoomRect = await rectOf('room-note');
+    const rollbackNotesRect = await rectOf('notes');
+    assert.equal(rollbackBefore.dockLeft, '25%');
+    assert.equal(rollbackBefore.rails, 0);
+    assert.equal(rollbackBefore.top, 'notes');
+
+    // Activating room-note triggers provisional Pass 1 roomRails -> settledRails rollback to nextInner === lastInner.
+    await page.click('.win[data-win="room-note"] .win-head');
+    await settled(page);
+    const afterActivate = await snapshot();
+    assert.equal(afterActivate.dockLeft, '25%', 'dock stays at 25% on activation');
+    assert.equal(afterActivate.rails, 0, 'no dock rail remains active on activation');
+    assert.equal(afterActivate.top, 'room-note', 'active window changes to room-note');
+    assert.equal(afterActivate.urlTop, 'room-note', 'URL top reflects room-note');
+    assertRect(await rectOf('room-note'), rollbackRoomRect, 1, 'room-note rect unchanged on rollback');
+    assertRect(await rectOf('notes'), rollbackNotesRect, 1, 'notes rect unchanged on rollback');
+    assert.equal(afterActivate.urlRoom, rollbackBefore.urlRoom, 'room-note URL placement unchanged on activation');
+    assert.equal(afterActivate.urlNotes, rollbackBefore.urlNotes, 'notes URL placement unchanged on activation');
+
+    // Subsequent settled update (switching focus back to notes) preserves dock, rects, and URL placements.
+    await page.click('.win[data-win="notes"] .win-head');
+    await settled(page);
+    const afterSettled = await snapshot();
+    assert.equal(afterSettled.dockLeft, '25%', 'dock stays at 25% on subsequent settled update');
+    assert.equal(afterSettled.rails, 0, 'no dock rail active on subsequent settled update');
+    assert.equal(afterSettled.top, 'notes', 'active window changes back to notes');
+    assert.equal(afterSettled.urlTop, 'notes', 'URL top reflects notes');
+    assertRect(await rectOf('room-note'), rollbackRoomRect, 1, 'room-note rect unchanged after subsequent update');
+    assertRect(await rectOf('notes'), rollbackNotesRect, 1, 'notes rect unchanged after subsequent update');
+    assert.equal(afterSettled.urlRoom, rollbackBefore.urlRoom, 'room-note URL placement unchanged after subsequent update');
+    assert.equal(afterSettled.urlNotes, rollbackBefore.urlNotes, 'notes URL placement unchanged after subsequent update');
+    console.log('PASS provisional roomRails rollback preserves dock, viewport rects, and URL placements');
+
     assert.deepEqual(errors, []);
   } catch (error) {
     primary = error;

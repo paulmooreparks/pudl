@@ -3096,6 +3096,7 @@
       if (preserveFloatingRects(state, st, lastInner, nextInner, basePlace)) {
         var settledRails = roomFor(st);
         if (SIDES.some(function (s) { return !!settledRails[s] !== !!roomRails[s]; })) {
+          Object.keys(basePlace).forEach(function (k) { st.place[k] = Object.assign({}, basePlace[k]); });
           roomRails = settledRails;
           nextInner = dockInner(st, W, H);
           preserveFloatingRects(state, st, lastInner, nextInner, basePlace);
