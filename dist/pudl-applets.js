@@ -564,6 +564,7 @@
   }
   function resolveMenus(m, root) {
     if (!m || typeof m !== 'object') return m;
+    if (m.none === true) return { none: true };
     var out = Object.assign({}, m);
     if (Array.isArray(m.titles)) out.titles = m.titles.map(function (t) { return t && Array.isArray(t.items) ? Object.assign({}, t, { items: resolveRows(t.items, root) }) : t; });
     if (m.into && typeof m.into === 'object') {
