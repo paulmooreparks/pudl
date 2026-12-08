@@ -174,6 +174,7 @@
   var policyGeneration = 0, policyDriver = false, policyPending = false, policyDeferred = false;
   var policyOwner = null, renderDepth = 0, renderFailed = false, resumePolicy = null;
   var syncing = 0;
+  var lastInner = null, lastLayerW = 0, lastLayerH = 0, hasAppliedState = false, restoringState = false;
   var restoreSerial = 0;
   var required = [];
   var dockGroups = {};
@@ -1829,6 +1830,7 @@
   }
 
   function fmt(n) { return String(Math.round(n * 1000) / 1000); }
+  function cssFraction(n) { return String(Math.round(n * 1000000) / 1000000); }
 
   function formatPlacement(p) {
     var nums = [p.x, p.y, p.w, p.h];
@@ -2119,6 +2121,64 @@
       }
       layer.style.setProperty('--dock-' + side, v);
     });
+  }
+
+  function canonicalDockInner(st, W, H) {
+    var edges = { top: 0, bottom: 0, left: 0, right: 0 };
+    SIDES.forEach(function (side) {
+      var k = edgeFront(st, side);
+      if (!k || !wins[k]) return;
+      var span = sideEdge(side) ? W : H;
+      if (sharedEdge(side)) {
+        edges[side] = baseRail(st, side) ? 40 : ((st.place[k].s || DOCK_SIZE) * span);
+        return;
+      }
+      if (st.min[k]) {
+        var head = wins[k].querySelector('.win-head');
+        var rect = head && head.getBoundingClientRect();
+        var size = rect ? (sideEdge(side) ? rect.width : rect.height) : 0;
+        edges[side] = (size > 0 ? size : pxMin('--win-head-docked', 30)) + 1;
+        return;
+      }
+      edges[side] = (Math.round((st.place[k].s != null ? st.place[k].s : DOCK_SIZE) * 1000) / 1000) * span;
+    });
+    return {
+      x: edges.left,
+      y: edges.top,
+      w: Math.max(0, W - edges.left - edges.right),
+      h: Math.max(0, H - edges.top - edges.bottom)
+    };
+  }
+
+  /* Preserves each floating window's layer-relative pixel rectangle across
+     dock changes when it fits, otherwise translates minimally and shrinks
+     only dimensions that cannot fit in the remaining workspace area. */
+  function preserveFloatingRects(prevSt, nextSt, prevInner, nextInner) {
+    if (!prevInner || !nextInner || prevInner.w <= 0 || prevInner.h <= 0 || nextInner.w <= 0 || nextInner.h <= 0) return false;
+    if (prevInner.x === nextInner.x && prevInner.y === nextInner.y && prevInner.w === nextInner.w && prevInner.h === nextInner.h) return false;
+    var changed = false;
+    nextSt.open.forEach(function (k) {
+      if (prevSt.open.indexOf(k) < 0 || !wins[k] || contentSized(k) || restricted(k)) return;
+      var prev = prevSt.place[k], cur = nextSt.place[k];
+      if (!prev || !cur || prev.mode !== 'floating' || cur.mode !== 'floating') return;
+      if (cur.x !== prev.x || cur.y !== prev.y || cur.w !== prev.w || cur.h !== prev.h) return;
+      var minOld = minFractions(prevInner.w, prevInner.h, wins[k]);
+      var oldW = Math.min(minOld.mw != null ? Math.max(minOld.w, minOld.mw) : 1, Math.max(minOld.w, prev.w)) * prevInner.w;
+      var oldH = Math.min(minOld.mh != null ? Math.max(minOld.h, minOld.mh) : 1, Math.max(minOld.h, prev.h)) * prevInner.h;
+      var oldX = prevInner.x + prev.x * prevInner.w;
+      var oldY = prevInner.y + prev.y * prevInner.h;
+      var newW = Math.min(nextInner.w, oldW);
+      var newH = Math.min(nextInner.h, oldH);
+      var newX = Math.min(nextInner.x + nextInner.w - newW, Math.max(nextInner.x, oldX));
+      var newY = Math.min(nextInner.y + nextInner.h - newH, Math.max(nextInner.y, oldY));
+      var wFrac = Math.min(1, Math.max(0, newW / nextInner.w));
+      var hFrac = Math.min(1, Math.max(0, newH / nextInner.h));
+      var xFrac = Math.min(1 - wFrac, Math.max(0, (newX - nextInner.x) / nextInner.w));
+      var yFrac = Math.min(1 - hFrac, Math.max(0, (newY - nextInner.y) / nextInner.h));
+      nextSt.place[k] = Object.assign({}, cur, { x: xFrac, y: yFrac, w: wFrac, h: hFrac });
+      changed = true;
+    });
+    return changed;
   }
 
   /* The state an address names, or null when it names no windows at all,
@@ -2904,10 +2964,10 @@
 
   function setPlacement(el, p) {
     if (el.getAttribute('data-win-mode') !== p.mode) el.setAttribute('data-win-mode', p.mode);
-    styleProp(el, '--win-x', fmt(p.x));
-    styleProp(el, '--win-y', fmt(p.y));
-    styleProp(el, '--win-w', fmt(p.w));
-    styleProp(el, '--win-h', fmt(p.h));
+    styleProp(el, '--win-x', cssFraction(p.x));
+    styleProp(el, '--win-y', cssFraction(p.y));
+    styleProp(el, '--win-w', cssFraction(p.w));
+    styleProp(el, '--win-h', cssFraction(p.h));
     if (p.s != null) styleProp(el, '--win-dock-size', fmt(p.s));
     /* A zone's rectangle, and a hairline on each side that meets another
        zone rather than the edge of the area. */
@@ -3002,6 +3062,19 @@
       }
     });
     normalizeDocks(st);
+    st.open.forEach(function (k) {
+      var el = wins[k];
+      if (!el) return;
+      var edge = shownEdge(st, k);
+      if (edge) { if (el.getAttribute('data-win-edge') !== edge) el.setAttribute('data-win-edge', edge); }
+      else el.removeAttribute('data-win-edge');
+      el.classList.toggle('win-collapsed', !!edge && !sharedEdge(edge) && !!st.min[k]);
+    });
+    var W = layerWidth(), H = layerHeight();
+    var nextInner = canonicalDockInner(st, W, H);
+    if (hasAppliedState && !restoringState && !policyDriver && !owner && W === lastLayerW && H === lastLayerH && W > 0 && H > 0) {
+      preserveFloatingRects(state, st, lastInner, nextInner);
+    }
     roomRails = roomFor(st);
     setDocks(st);
     /* The grid's moved lines: those no snapped window uses are forgotten,
@@ -3060,6 +3133,10 @@
     });
     setDocks(st);
     state = st;
+    lastInner = nextInner;
+    lastLayerW = W;
+    lastLayerH = H;
+    hasAppliedState = true;
     taskbarSlots = taskbarItems(st);
     updateLinks();
     renderDocks();
@@ -4297,8 +4374,8 @@
     /* The markup's mode still counts without numbers, so a window can open
        maximised, snapped or docked, and the cascade gives it somewhere to
        restore to. */
-    var step = (index % 6) * 0.04;
-    var cascade = { mode: mode, x: 0.06 + step, y: 0.05 + step, w: 0.55, h: 0.75 };
+    var step = (index % 6) * 0.04, y = 0.05 + step;
+    var cascade = { mode: mode, x: 0.06 + step, y: y, w: 0.55, h: Math.min(0.75, 0.9 - y) };
     if (dockSize != null) cascade.s = dockSize;
     if (zone) inZone(cascade, zone);
     return cascade;
@@ -4614,7 +4691,9 @@
       normalizeDocks(st);
       if (!named && defaults.length) bare = windowParams(st).join('&');
       finishSync();
-      commit(st, push);
+      restoringState = true;
+      try { commit(st, push); }
+      finally { restoringState = false; }
       /* Listener commands act on the committed restore, rather than causing
          a second adoption from the arrangement that preceded it. */
       staged.forEach(function (k) { if (wins[k] === loaded[k] && loaded[k].isConnected) announceOpen(loaded[k]); });
