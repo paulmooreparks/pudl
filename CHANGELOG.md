@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.116.2 (2026-12-11)
+
+- Removed layer-wide text selection suppression during window drags to avoid flicker in embedded content.
+
+Projects should replace the complete matching distribution. No host integration changes are required.
+
 ## 0.116.1 (2026-12-09)
 
 - Action manifests in `dist/pudl-actions-core.js` and `dist/pudl-actions.js` now validate all structural action requirements first and omit only actions whose `handles` verb is not declared by their applet, recording each omission in `problems()` while keeping valid ordinary siblings and declared `handles` siblings discoverable and invocable through `catalog()`, `describe()`, `invoke()` and `run()`. Empty manifests with zero remaining entries are omitted from the published catalogue.
