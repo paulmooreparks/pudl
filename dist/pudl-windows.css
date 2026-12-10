@@ -740,7 +740,6 @@
 /* Dragging over an iframe or a text selection would lose the pointer, so
    the layer takes every event while a drag is in progress. */
 .win-layer.dragging { pointer-events: auto; cursor: move; }
-.win-layer.dragging * { user-select: none; }
 
 /* === Child rows ==========================================================
    A list row whose link opens a window gains a row beneath it for each of
