@@ -115,7 +115,14 @@ function runSuite(file, engine) {
     throw new Error('Skin sweep does not match the CI profile and engine');
   }
   const plan = selectSuites(selected.suites, filters, process.env.PUDL_SHARD);
-  const suites = plan.suites;
+  // Diagnostic branch only: preserve the original full-profile shard prefix.
+  const expected = ["actions.test.js","annotations-focus.test.js","applet-start.test.js","axe.test.js","child-windows.test.js","chrome-height-coarse.test.js","chrome-height-pin-materials.test.js","chrome-height-responsive-rtl.test.js","chrome-height-text.test.js","chrome-identity.test.js","combo-authored-relocation.test.js","combo-query-navigation.test.js","combo-remote-options.test.js","combo-validation.test.js","command-bar.test.js","command-row-host-bindings.test.js","compact-taskbar-popups.test.js","compact-taskbar.test.js","consistency.test.js","contract-hooks.test.js","date-authored-relocation.test.js","date-nearest-owner.test.js","date-picker-activation.test.js","date-picker-post-close.test.js","date-pristine-presentation.test.js","date.test.js","desktop-menu-maintenance.test.js","dialog-bands.test.js","disabled-buttons.test.js","dock-resize-delivery.test.js","dock-tab-menu.test.js"];
+  if (PROFILE !== "full" || !MIN || engines.length !== 1 || engines[0] !== "chromium" || JOBS !== 1 ||
+      skinSweep !== "full" || process.env.PUDL_SHARD !== "2/2" || SUITE_TIMEOUT !== 300000 || filters.length ||
+      plan.suites.length !== 112 || JSON.stringify(plan.suites.slice(0, expected.length)) !== JSON.stringify(expected)) {
+    throw new Error("Diagnostic does not match the recorded full minified shard prefix");
+  }
+  const suites = plan.suites.slice(0, expected.length);
   const server = await serve();
   const runStarted = Date.now();
   const queue = [];

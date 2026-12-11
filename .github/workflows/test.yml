@@ -1,100 +1,18 @@
 name: Tests
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-  schedule:
-    - cron: '0 19 * * *'
   workflow_dispatch:
     inputs:
       profile:
-        description: Full is required before release
+        description: Diagnostic full-shard prefix only
         type: choice
-        options: [full, pr]
+        options: [full]
         default: full
 
-# A push to main reuses the passing result of a pull request that tested the
-# same files. The gate records each tree it passes as an artifact named
-# tested-tree-<tree hash>, and the reuse job looks that name up. Scheduled
-# and manual full runs always execute and emit tested-tree-full-<tree hash>.
+# This diagnostic branch runs a single recorded prefix and publishes evidence only.
 jobs:
-  reuse:
-    name: Look for a passing result for the same files
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      run: ${{ steps.find.outputs.run }}
-      profile: ${{ steps.profile.outputs.profile }}
-      matrix: ${{ steps.profile.outputs.matrix }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - id: profile
-        env:
-          EVENT: ${{ github.event_name }}
-          REQUESTED: ${{ inputs.profile }}
-        run: |
-          profile=pr
-          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then
-            profile="${REQUESTED:-full}"
-          fi
-          node tests/set-aside.js --check
-          echo "profile=$profile" >> "$GITHUB_OUTPUT"
-          echo "matrix=$(node tests/ci-profile.js matrix "$profile")" >> "$GITHUB_OUTPUT"
-      - id: find
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          tree=$(git rev-parse 'HEAD^{tree}')
-          for id in $(gh api "repos/$REPO/actions/artifacts?name=tested-tree-$tree" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id'); do
-            url=$(gh api "repos/$REPO/actions/runs/$id" --jq 'select(.conclusion == "success" and .path == ".github/workflows/test.yml" and .head_repository.full_name == .repository.full_name) | .html_url')
-            if [ -n "$url" ]; then
-              echo "run=$url" >> "$GITHUB_OUTPUT"
-              echo "Tree $tree already passed in $url. This run reuses that result." >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-          done
-          echo "No passing result exists for tree $tree. The PR profile runs." >> "$GITHUB_STEP_SUMMARY"
-  fonts:
-    name: Generated font subsets
-    needs: reuse
-    if: needs.reuse.outputs.run == ''
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install -r build/fonts-requirements.txt
-      - run: python build/fonts.py --check
-  generated:
-    name: Generated copies and static contracts
-    needs: reuse
-    if: needs.reuse.outputs.run == ''
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: node build/skins.js --check --release
-      - run: npm run test:static
-      - run: node build/minify.js --check
   browsers:
-    name: ${{ matrix.browser }} ${{ matrix.form }} ${{ matrix.index }}
-    needs: reuse
-    if: needs.reuse.outputs.run == ''
+    name: Chromium minified diagnostic prefix
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
@@ -102,9 +20,6 @@ jobs:
     defaults:
       run:
         shell: bash
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.reuse.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -122,66 +37,23 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git -C "$GITHUB_WORKSPACE" rev-parse HEAD
       - run: |
-          if [ '${{ matrix.form }}' = minified ]; then
+          if [ 'minified' = minified ]; then
             export PUDL_MIN=1
           else
             unset PUDL_MIN
           fi
-          node tests/run.js ${{ matrix.browser }}
+          node tests/run.js chromium
         env:
           PUDL_JOBS: '1'
-          PUDL_CI_PROFILE: ${{ needs.reuse.outputs.profile }}
-          PUDL_SKIN_SWEEP: ${{ matrix.skinSweep }}
-          PUDL_SHARD: ${{ matrix.shard }}
+          PUDL_CI_PROFILE: full
+          PUDL_SKIN_SWEEP: full
+          PUDL_SHARD: 2/2
           PUDL_SUITE_TIMEOUT: '300'
           PUDL_RUN_REVISION: ${{ github.sha }}
-          PUDL_RUN_OUTPUT: tests/output/ci-${{ matrix.browser }}-${{ matrix.form }}-${{ matrix.index }}
+          PUDL_RUN_OUTPUT: tests/output/ci-chromium-minified-2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: output-${{ matrix.browser }}-${{ matrix.form }}-${{ matrix.index }}
-          path: tests/output/ci-${{ matrix.browser }}-${{ matrix.form }}-${{ matrix.index }}/
+          name: diagnostic-chromium-minified-prefix
+          path: tests/output/ci-chromium-minified-2/
           if-no-files-found: error
-  complete:
-    name: Complete test gate
-    if: always()
-    needs: [reuse, fonts, generated, browsers]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Accept the reused result
-        if: needs.reuse.outputs.run != ''
-        run: echo "Reused ${{ needs.reuse.outputs.run }}"
-      - name: Require every prerequisite job
-        if: needs.reuse.outputs.run == ''
-        env:
-          FONTS: ${{ needs.fonts.result }}
-          GENERATED: ${{ needs.generated.result }}
-          BROWSERS: ${{ needs.browsers.result }}
-          REUSE: ${{ needs.reuse.result }}
-        run: test "$REUSE" = success && test "$FONTS" = success && test "$GENERATED" = success && test "$BROWSERS" = success
-      - uses: actions/checkout@v4
-        if: needs.reuse.outputs.run == ''
-      - uses: actions/setup-node@v4
-        if: needs.reuse.outputs.run == ''
-        with:
-          node-version: 22
-      - uses: actions/download-artifact@v4
-        if: needs.reuse.outputs.run == ''
-        with:
-          pattern: output-*
-          path: tests/output/shards
-      - if: needs.reuse.outputs.run == ''
-        run: node tests/verify-shards.js tests/output/shards '${{ github.sha }}' '${{ needs.reuse.outputs.profile }}'
-      - name: Record the tree that passed
-        id: tree
-        if: needs.reuse.outputs.run == ''
-        run: |
-          profile='${{ needs.reuse.outputs.profile }}'
-          node tests/ci-profile.js marker "$profile" > tested-tree.json
-          name=$(node -e 'const m=require("./tested-tree.json"); console.log(require("./tests/ci-profile").treeMarker(m.profile,m.tree))')
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        if: needs.reuse.outputs.run == ''
-        with:
-          name: ${{ steps.tree.outputs.name }}
-          path: tested-tree.json

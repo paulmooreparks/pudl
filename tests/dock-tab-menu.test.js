@@ -23,8 +23,42 @@ const assert = require('assert/strict');
     /* A tab partly scrolled off the strip's start has no menu button, so a
        caret never stands alone at the strip's edge (0.97.7); a whole tab
        keeps its own. */
-    await page.locator('[data-dock-edge="right"] .win-dock-tablist').evaluate(e => { e.scrollLeft = getComputedStyle(e).direction === 'rtl' ? -35 : 35; });
-    await page.waitForFunction(() => document.querySelector('[data-dock-menu="a"]').hidden);
+    await page.locator('[data-dock-edge="right"] .win-dock-tablist').evaluate(e => {
+      const trace = window.__dockMenuDiagnostic = { before: e.scrollLeft, events: [] };
+      e.addEventListener('scroll', () => trace.events.push({ time: performance.now(), offset: e.scrollLeft }));
+      const requested = getComputedStyle(e).direction === 'rtl' ? -35 : 35;
+      e.scrollLeft = requested;
+      trace.requested = requested;
+      trace.afterAssignment = e.scrollLeft;
+    });
+    try {
+      await page.waitForFunction(() => document.querySelector('[data-dock-menu="a"]').hidden);
+    } catch (error) {
+      try {
+        const geometry = await page.evaluate(() => {
+          const group = document.querySelector('[data-dock-edge="right"]');
+          const list = group.querySelector('.win-dock-tablist');
+          const rect = node => node && node.getBoundingClientRect().toJSON();
+          const menu = key => {
+            const button = group.querySelector('[data-dock-menu="' + key + '"]');
+            return button && { hidden: button.hidden, display: getComputedStyle(button).display, visibility: getComputedStyle(button).visibility, rect: rect(button) };
+          };
+          return {
+            direction: getComputedStyle(list).direction,
+            scrollLeft: list.scrollLeft, scrollWidth: list.scrollWidth, clientWidth: list.clientWidth,
+            scrollTop: list.scrollTop, scrollHeight: list.scrollHeight, clientHeight: list.clientHeight,
+            strip: rect(list), group: rect(group), selected: group.getAttribute('data-dock-selected'),
+            entryA: rect(list.querySelector('[data-dock-entry="a"]')),
+            entryB: rect(list.querySelector('[data-dock-entry="b"]')),
+            menuA: menu('a'), menuB: menu('b'), trace: window.__dockMenuDiagnostic
+          };
+        });
+        console.error('DOCK_MENU_FAILURE_GEOMETRY ' + JSON.stringify({ rtl, geometry }));
+      } catch (captureError) {
+        console.error('DOCK_MENU_CAPTURE_ERROR', captureError);
+      }
+      throw error;
+    }
     assert.ok(!(await page.locator('[data-dock-menu="a"]').isVisible()), 'partly clipped tab hides its menu button');
     await page.waitForFunction(() => !document.querySelector('[data-dock-menu="b"]').hidden);
     assert.ok(await page.locator('[data-dock-menu="b"]').isVisible(), 'a whole tab keeps its menu button');
