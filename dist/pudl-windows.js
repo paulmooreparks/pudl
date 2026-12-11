@@ -2167,47 +2167,44 @@
       if (!prev || !base || prev.mode !== 'floating' || base.mode !== 'floating') return;
       if (base.x !== prev.x || base.y !== prev.y || base.w !== prev.w || base.h !== prev.h) return;
       var sized = contentSized(k), intent = base.intent;
-      var oldX = prevInner.x + prev.x * prevInner.w;
-      var oldY = prevInner.y + prev.y * prevInner.h;
+      var oldX = intent ? intent[0] * lastLayerW : prevInner.x + prev.x * prevInner.w;
+      var oldY = intent ? intent[1] * lastLayerH : prevInner.y + prev.y * prevInner.h;
       var oldW, oldH;
       if (sized) {
         var box = !wins[k].hidden ? wins[k].getBoundingClientRect() : null;
         oldW = box && box.width > 0 ? box.width : prev.w * prevInner.w;
         oldH = box && box.height > 0 ? box.height : prev.h * prevInner.h;
+      } else if (intent) {
+        oldW = intent[2] * lastLayerW;
+        oldH = intent[3] * lastLayerH;
       } else {
-        var minOld = minFractions(prevInner.w, prevInner.h, wins[k]);
-        oldW = Math.min(minOld.mw != null ? Math.max(minOld.w, minOld.mw) : 1, Math.max(minOld.w, prev.w)) * prevInner.w;
-        oldH = Math.min(minOld.mh != null ? Math.max(minOld.h, minOld.mh) : 1, Math.max(minOld.h, prev.h)) * prevInner.h;
+        var previous = clampPlacement(prev, prevInner.w, prevInner.h, minFractions(prevInner.w, prevInner.h, wins[k]));
+        oldW = previous.w * prevInner.w;
+        oldH = previous.h * prevInner.h;
       }
-      if (intent) {
-        oldX = intent[0] * lastLayerW;
-        oldY = intent[1] * lastLayerH;
-        if (!sized && intent.length === 4) {
-          oldW = intent[2] * lastLayerW;
-          oldH = intent[3] * lastLayerH;
+      var desired = Object.assign({}, base, {
+        x: (oldX - nextInner.x) / nextInner.w,
+        y: (oldY - nextInner.y) / nextInner.h,
+        w: oldW / nextInner.w,
+        h: oldH / nextInner.h
+      });
+      // Clamp size before position, including when a saved fraction at the
+      // current viewport falls below the pixel minimum or above the maximum.
+      var limits = sized ? { w: 0, h: 0 } : minFractions(nextInner.w, nextInner.h, wins[k]);
+      var projected = clampPlacement(desired, nextInner.w, nextInner.h, limits);
+      var clipped = projected.x !== desired.x || projected.y !== desired.y ||
+        (!sized && (projected.w !== desired.w || projected.h !== desired.h));
+      if (sized) {
+        projected.w = base.w;
+        projected.h = base.h;
+      }
+      if (clipped && (intent || sharedSideChanged)) {
+        if (intent) projected.intent = intent;
+        else {
+          projected.intent = [oldX / lastLayerW, oldY / lastLayerH];
+          if (!sized) projected.intent.push(oldW / lastLayerW, oldH / lastLayerH);
         }
       }
-      var newW = Math.min(nextInner.w, oldW);
-      var newH = Math.min(nextInner.h, oldH);
-      var newX = Math.min(nextInner.x + nextInner.w - newW, Math.max(nextInner.x, oldX));
-      var newY = Math.min(nextInner.y + nextInner.h - newH, Math.max(nextInner.y, oldY));
-      var projected = Object.assign({}, base, {
-        x: Math.max(0, (newX - nextInner.x) / nextInner.w),
-        y: Math.max(0, (newY - nextInner.y) / nextInner.h)
-      });
-      if (!sized) {
-        projected.w = newW / nextInner.w;
-        projected.h = newH / nextInner.h;
-        projected.x = Math.min(1 - projected.w, projected.x);
-        projected.y = Math.min(1 - projected.h, projected.y);
-      }
-      // Save only geometry lost to a constraint. A subsequent dock change
-      // projects from this rectangle even if the window was saved in between.
-      var clipped = oldX !== newX || oldY !== newY || (!sized && (oldW !== newW || oldH !== newH));
-      if (clipped && (intent || sharedSideChanged)) {
-        projected.intent = [oldX / lastLayerW, oldY / lastLayerH];
-        if (!sized) projected.intent.push(oldW / lastLayerW, oldH / lastLayerH);
-      } else delete projected.intent;
       nextSt.place[k] = projected;
       changed = true;
     });

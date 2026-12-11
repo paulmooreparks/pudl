@@ -113,8 +113,7 @@ function assertRect(actual, expected, tol, label) {
     assertRect(await rectOf('notes'), { x: 755, y: 120, w: 520, h: 500 }, 1, 'right dock translates minimally');
     // Reopen the saved, constrained layout before releasing the dock.
     const pinnedAddress = page.url();
-    await page.goto('about:blank');
-    await page.goto(pinnedAddress);
+    await page.reload();
     await page.waitForFunction(() => document.querySelectorAll('.win').length === 2);
     await settled(page);
     assertRect(await rectOf('notes'), { x: 755, y: 120, w: 520, h: 500 }, 2, 'saved constrained rectangle');
@@ -215,6 +214,29 @@ function assertRect(actual, expected, tol, label) {
     assert.equal(await page.evaluate(() => JSON.stringify(pudlWindows.state().place)), beforeHostResize, 'host resize back to wide restores original placements');
     assertRect(await rectOf('notes'), { x: 510, y: 120, w: 680, h: 560 }, 1, 'host resize round trip');
     console.log('PASS authored/restored placements and host-resize behavior remain intact');
+
+    // A saved desired width can scale below the CSS minimum on another monitor.
+    await resize(page, { width: 1200, height: 800 });
+    const smallIntent = '0.761,0.1,0.193333,0.23';
+    await page.goto(FIX + '?shared=1&open=left-panel,right-panel,notes&top=notes' +
+      '&d.left=open:left-panel&d.right=open:right-panel' +
+      '&p.left-panel=dock-left:0.06,0.05,0.55,0.65,0.25' +
+      '&p.right-panel=dock-right:0.06,0.05,0.55,0.65,0.25' +
+      '&p.notes=floating:0.613,0.1,0.387,0.23&p.intent.notes=' + smallIntent);
+    await settled(page);
+    for (const side of ['right', 'left']) {
+      await page.evaluate(edge => pudlWindows.dockMode(edge, 'rail'), side);
+      await settled(page);
+      assertRect(await rectOf('notes'), { x: 840, y: 80, w: 320, h: 200 }, 1, 'minimum-sized window after releasing ' + side);
+      assert.equal(new URL(page.url()).searchParams.get('p.intent.notes'), smallIntent);
+      if (side === 'right') {
+        await page.reload();
+        await settled(page);
+        assertRect(await rectOf('notes'), { x: 840, y: 80, w: 320, h: 200 }, 1, 'minimum-sized window after intermediate reopen');
+        assert.equal(new URL(page.url()).searchParams.get('p.intent.notes'), smallIntent);
+      }
+    }
+    await resize(page, { width: 1700, height: 1000 });
 
     // 6. Dock changes that activate or deactivate room-saving rails (roomRails).
     await page.goto(FIX + '?shared=1&open=left-panel,right-panel,notes,room-note&top=room-note' +
