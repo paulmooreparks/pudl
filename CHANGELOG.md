@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.116.3 (2026-12-11)
+
+- Floating windows retain their desired placement while shared side docks constrain them and restore it as space becomes available. A saved address carries the optional `p.intent.<key>` field alongside its displayed placement. Fitting uses current window size limits, and completed manual moves or resizes replace prior intent.
+- A saved, already-pinned layout reopened in a smaller viewport may initially overlap a dock until the next dock transition.
+
+Projects should replace the complete matching distribution. No host integration changes are required.
+
 ## 0.116.2 (2026-12-11)
 
 - Removed layer-wide text selection suppression during window drags to avoid flicker in embedded content.

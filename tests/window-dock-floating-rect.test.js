@@ -111,6 +111,65 @@ function assertRect(actual, expected, tol, label) {
     await page.evaluate(async () => { await pudlWindows.open('right-panel'); pudlWindows.raise('notes'); });
     await settled(page);
     assertRect(await rectOf('notes'), { x: 755, y: 120, w: 520, h: 500 }, 1, 'right dock translates minimally');
+    // Reopen the saved, constrained layout before releasing the dock.
+    const pinnedAddress = page.url();
+    await page.reload();
+    await page.waitForFunction(() => document.querySelectorAll('.win').length === 2);
+    await settled(page);
+    assertRect(await rectOf('notes'), { x: 755, y: 120, w: 520, h: 500 }, 2, 'saved constrained rectangle');
+    await page.evaluate(() => pudlWindows.close('right-panel'));
+    await settled(page);
+    assertRect(await rectOf('notes'), { x: 1000, y: 120, w: 520, h: 500 }, 2, 'saved intent after releasing right dock');
+    const legacy = new URL(pinnedAddress);
+    assert.ok(legacy.searchParams.has('p.intent.notes'));
+    legacy.searchParams.delete('p.intent.notes');
+    await page.goto(legacy.href);
+    await settled(page);
+    await page.evaluate(address => {
+      history.pushState({}, '', address);
+      dispatchEvent(new PopStateEvent('popstate'));
+    }, pinnedAddress);
+    await page.waitForFunction(() => !!pudlWindows.state().place.notes.intent);
+    await page.goBack();
+    await page.waitForFunction(() => !pudlWindows.state().place.notes.intent);
+    await page.evaluate(() => pudlWindows.close('right-panel'));
+    await settled(page);
+    assertRect(await rectOf('notes'), { x: 755, y: 120, w: 520, h: 500 }, 2, 'legacy Back keeps its recorded rectangle');
+
+    // Both peers lose space. Only the explicitly dragged and resized one
+    // adopts a new rectangle; the untouched peer still has its own intent.
+    await page.goto(FIX + '?shared=1&open=w1,w2&top=w1&p.w1=floating:0.04,0.08,0.28,0.32&p.w2=floating:0.66,0.55,0.29,0.35');
+    await settled(page);
+    const peer = await rectOf('w2');
+    await page.evaluate(async () => {
+      await pudlWindows.open('left-panel');
+      await pudlWindows.open('right-panel');
+      pudlWindows.raise('w1');
+    });
+    await settled(page);
+    async function gesture(selector, dx, dy) {
+      const b = await page.locator('.win[data-win="w1"] ' + selector).boundingBox();
+      const x = b.x + b.width / 2, y = b.y + b.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, { steps: 5 });
+      await page.mouse.up();
+      await settled(page);
+    }
+    const clamped = await rectOf('w1');
+    await gesture('.win-title', 95, 47);
+    await gesture('.win-rh[data-edge="se"]', 60, 53);
+    const edited = await rectOf('w1');
+    assertRect(edited, { x: clamped.x + 95, y: clamped.y + 47, w: clamped.w + 60, h: clamped.h + 53 }, 2, 'explicit pinned geometry');
+    const editedAddress = new URL(page.url());
+    assert.equal(editedAddress.searchParams.has('p.intent.w1'), false);
+    assert.ok(editedAddress.searchParams.has('p.intent.w2'));
+    await page.reload();
+    await settled(page);
+    await page.evaluate(() => { pudlWindows.close('right-panel'); pudlWindows.close('left-panel'); });
+    await settled(page);
+    assertRect(await rectOf('w1'), edited, 2, 'explicit pinned move and resize after reopen');
+    assertRect(await rectOf('w2'), peer, 2, 'untouched peer after reopen');
     console.log('PASS minimal translation preserves size and perpendicular coordinates');
 
     // 4. Shrink only dimensions that cannot fit (horizontal overflow preserves height/top; vertical preserves width/left).
@@ -155,6 +214,29 @@ function assertRect(actual, expected, tol, label) {
     assert.equal(await page.evaluate(() => JSON.stringify(pudlWindows.state().place)), beforeHostResize, 'host resize back to wide restores original placements');
     assertRect(await rectOf('notes'), { x: 510, y: 120, w: 680, h: 560 }, 1, 'host resize round trip');
     console.log('PASS authored/restored placements and host-resize behavior remain intact');
+
+    // A saved desired width can scale below the CSS minimum on another monitor.
+    await resize(page, { width: 1200, height: 800 });
+    const smallIntent = '0.761,0.1,0.193333,0.23';
+    await page.goto(FIX + '?shared=1&open=left-panel,right-panel,notes&top=notes' +
+      '&d.left=open:left-panel&d.right=open:right-panel' +
+      '&p.left-panel=dock-left:0.06,0.05,0.55,0.65,0.25' +
+      '&p.right-panel=dock-right:0.06,0.05,0.55,0.65,0.25' +
+      '&p.notes=floating:0.613,0.1,0.387,0.23&p.intent.notes=' + smallIntent);
+    await settled(page);
+    for (const side of ['right', 'left']) {
+      await page.evaluate(edge => pudlWindows.dockMode(edge, 'rail'), side);
+      await settled(page);
+      assertRect(await rectOf('notes'), { x: 840, y: 80, w: 320, h: 200 }, 1, 'minimum-sized window after releasing ' + side);
+      assert.equal(new URL(page.url()).searchParams.get('p.intent.notes'), smallIntent);
+      if (side === 'right') {
+        await page.reload();
+        await settled(page);
+        assertRect(await rectOf('notes'), { x: 840, y: 80, w: 320, h: 200 }, 1, 'minimum-sized window after intermediate reopen');
+        assert.equal(new URL(page.url()).searchParams.get('p.intent.notes'), smallIntent);
+      }
+    }
+    await resize(page, { width: 1700, height: 1000 });
 
     // 6. Dock changes that activate or deactivate room-saving rails (roomRails).
     await page.goto(FIX + '?shared=1&open=left-panel,right-panel,notes,room-note&top=room-note' +
@@ -257,6 +339,22 @@ function assertRect(actual, expected, tol, label) {
     await page.evaluate(async () => { await pudlWindows.open('left-panel'); pudlWindows.raise('palette'); });
     await settled(page);
     assertRect(await rectOf('palette'), { x: 425, y: 120, w: paletteOverlapBefore.w, h: paletteOverlapBefore.h }, 1, 'content-sized translates minimally with intrinsic size preserved');
+    await page.evaluate(() => pudlWindows.close('left-panel'));
+    await settled(page);
+    assertRect(await rectOf('palette'), paletteOverlapBefore, 1, 'content-sized position after dock release');
+    await page.goto(FIX + '?shared=1&open=palette&top=palette&p.palette=floating:0.67,0.12,0.32,0.4');
+    await settled(page);
+    const rightPalette = await rectOf('palette');
+    await page.evaluate(async () => { await pudlWindows.open('right-panel'); pudlWindows.raise('palette'); });
+    await settled(page);
+    const pinnedPalette = await rectOf('palette');
+    assert.ok(pinnedPalette.x < rightPalette.x);
+    await page.reload();
+    await settled(page);
+    assertRect(await rectOf('palette'), pinnedPalette, 2, 'content-sized pinned reopen');
+    await page.evaluate(() => pudlWindows.close('right-panel'));
+    await settled(page);
+    assertRect(await rectOf('palette'), rightPalette, 2, 'content-sized intent after pinned reopen');
     console.log('PASS content-sized floating windows preserve position across dock transitions without overriding intrinsic sizing');
 
     // 8. Provisional roomRails rollback when nextInner equals lastInner leaves placements untouched.

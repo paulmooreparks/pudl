@@ -1706,6 +1706,7 @@
     var place = {};
     Object.keys(st.place).forEach(function (k) {
       place[k] = Object.assign({}, st.place[k]);
+      if (place[k].intent) place[k].intent = place[k].intent.slice();
       if (place[k].zone) place[k].zone = Object.assign({}, place[k].zone);
     });
     var out = { open: st.open.slice(), top: st.top, min: Object.assign({}, st.min), place: place, recent: recentOf(st) };
@@ -2158,43 +2159,53 @@
   function preserveFloatingRects(prevSt, nextSt, prevInner, nextInner, basePlace) {
     if (!prevInner || !nextInner || prevInner.w <= 0 || prevInner.h <= 0 || nextInner.w <= 0 || nextInner.h <= 0) return false;
     if (prevInner.x === nextInner.x && prevInner.y === nextInner.y && prevInner.w === nextInner.w && prevInner.h === nextInner.h) return false;
+    var sharedSideChanged = sharedDocks() && (prevInner.x !== nextInner.x || prevInner.w !== nextInner.w);
     var changed = false;
     nextSt.open.forEach(function (k) {
       if (prevSt.open.indexOf(k) < 0 || !wins[k] || restricted(k)) return;
       var prev = prevSt.place[k], base = (basePlace && basePlace[k]) || nextSt.place[k];
       if (!prev || !base || prev.mode !== 'floating' || base.mode !== 'floating') return;
       if (base.x !== prev.x || base.y !== prev.y || base.w !== prev.w || base.h !== prev.h) return;
-      if (contentSized(k)) {
+      var sized = contentSized(k), intent = base.intent;
+      var oldX = intent ? intent[0] * lastLayerW : prevInner.x + prev.x * prevInner.w;
+      var oldY = intent ? intent[1] * lastLayerH : prevInner.y + prev.y * prevInner.h;
+      var oldW, oldH;
+      if (sized) {
         var box = !wins[k].hidden ? wins[k].getBoundingClientRect() : null;
-        var boxW = (box && box.width > 0) ? box.width : prev.w * prevInner.w;
-        var boxH = (box && box.height > 0) ? box.height : prev.h * prevInner.h;
-        var fitW = Math.min(nextInner.w, boxW);
-        var fitH = Math.min(nextInner.h, boxH);
-        var oldX = prevInner.x + prev.x * prevInner.w;
-        var oldY = prevInner.y + prev.y * prevInner.h;
-        var newX = Math.min(nextInner.x + nextInner.w - fitW, Math.max(nextInner.x, oldX));
-        var newY = Math.min(nextInner.y + nextInner.h - fitH, Math.max(nextInner.y, oldY));
-        nextSt.place[k] = Object.assign({}, base, {
-          x: Math.min(1, Math.max(0, (newX - nextInner.x) / nextInner.w)),
-          y: Math.min(1, Math.max(0, (newY - nextInner.y) / nextInner.h))
-        });
-        changed = true;
-        return;
+        oldW = box && box.width > 0 ? box.width : prev.w * prevInner.w;
+        oldH = box && box.height > 0 ? box.height : prev.h * prevInner.h;
+      } else if (intent) {
+        oldW = intent[2] * lastLayerW;
+        oldH = intent[3] * lastLayerH;
+      } else {
+        var previous = clampPlacement(prev, prevInner.w, prevInner.h, minFractions(prevInner.w, prevInner.h, wins[k]));
+        oldW = previous.w * prevInner.w;
+        oldH = previous.h * prevInner.h;
       }
-      var minOld = minFractions(prevInner.w, prevInner.h, wins[k]);
-      var oldW = Math.min(minOld.mw != null ? Math.max(minOld.w, minOld.mw) : 1, Math.max(minOld.w, prev.w)) * prevInner.w;
-      var oldH = Math.min(minOld.mh != null ? Math.max(minOld.h, minOld.mh) : 1, Math.max(minOld.h, prev.h)) * prevInner.h;
-      var oldX = prevInner.x + prev.x * prevInner.w;
-      var oldY = prevInner.y + prev.y * prevInner.h;
-      var newW = Math.min(nextInner.w, oldW);
-      var newH = Math.min(nextInner.h, oldH);
-      var newX = Math.min(nextInner.x + nextInner.w - newW, Math.max(nextInner.x, oldX));
-      var newY = Math.min(nextInner.y + nextInner.h - newH, Math.max(nextInner.y, oldY));
-      var wFrac = Math.min(1, Math.max(0, newW / nextInner.w));
-      var hFrac = Math.min(1, Math.max(0, newH / nextInner.h));
-      var xFrac = Math.min(1 - wFrac, Math.max(0, (newX - nextInner.x) / nextInner.w));
-      var yFrac = Math.min(1 - hFrac, Math.max(0, (newY - nextInner.y) / nextInner.h));
-      nextSt.place[k] = Object.assign({}, base, { x: xFrac, y: yFrac, w: wFrac, h: hFrac });
+      var desired = Object.assign({}, base, {
+        x: (oldX - nextInner.x) / nextInner.w,
+        y: (oldY - nextInner.y) / nextInner.h,
+        w: oldW / nextInner.w,
+        h: oldH / nextInner.h
+      });
+      // Clamp size before position, including when a saved fraction at the
+      // current viewport falls below the pixel minimum or above the maximum.
+      var limits = sized ? { w: 0, h: 0 } : minFractions(nextInner.w, nextInner.h, wins[k]);
+      var projected = clampPlacement(desired, nextInner.w, nextInner.h, limits);
+      var clipped = projected.x !== desired.x || projected.y !== desired.y ||
+        (!sized && (projected.w !== desired.w || projected.h !== desired.h));
+      if (sized) {
+        projected.w = base.w;
+        projected.h = base.h;
+      }
+      if (clipped && (intent || sharedSideChanged)) {
+        if (intent) projected.intent = intent;
+        else {
+          projected.intent = [oldX / lastLayerW, oldY / lastLayerH];
+          if (!sized) projected.intent.push(oldW / lastLayerW, oldH / lastLayerH);
+        }
+      }
+      nextSt.place[k] = projected;
       changed = true;
     });
     return changed;
@@ -2234,7 +2245,13 @@
     });
     st.open.forEach(function (k) {
       var p = parsePlacement(q.get('p.' + k));
-      if (p) st.place[k] = p;
+      if (!p) return;
+      var raw = q.get('p.intent.' + k);
+      if (p.mode === 'floating' && raw && /^(?:[0-9.]+,){1,3}[0-9.]+$/.test(raw)) {
+        var intent = raw.split(',').map(Number);
+        if (intent.every(fraction) && (intent.length === 2 || (intent.length === 4 && intent[2] > 0 && intent[3] > 0))) p.intent = intent;
+      }
+      st.place[k] = p;
     });
     /* top may name a minimised window, after every window was minimised: it
        is then the window that comes back in front on restoring them. */
@@ -2258,7 +2275,10 @@
     var mins = st.open.filter(function (k) { return st.min[k]; });
     if (mins.length) parts.push('min=' + mins.join(','));
     st.open.forEach(function (k) {
-      if (st.place[k]) parts.push('p.' + k + '=' + formatPlacement(st.place[k]));
+      var p = st.place[k];
+      if (!p) return;
+      parts.push('p.' + k + '=' + formatPlacement(p));
+      if (p.mode === 'floating' && p.intent) parts.push('p.intent.' + k + '=' + p.intent.map(cssFraction).join(','));
     });
     if (!gridEmpty(st.grid)) parts.push('grid=' + formatGrid(st.grid));
     if (st.docks) ['left', 'right', 'top', 'bottom'].forEach(function (edge) {
@@ -3071,6 +3091,7 @@
     st.taskbarOrder = taskbarKeys(st);
     st.open.forEach(function (k) {
       var p = st.place[k];
+      if (p && p.mode !== 'floating') delete p.intent;
       if (p && dockOnly(k) && p.mode !== 'dock-left' && p.mode !== 'dock-right') {
         p.mode = 'dock-left';
         delete p.zone;
@@ -4713,8 +4734,17 @@
          window's minimum size, measured against the room the docks leave
          at this moment, would otherwise rewrite the address on loading. */
       st.open.forEach(function (k, i) {
+        var saved = st.place[k];
         st.place[k] = st.place[k] ? clampPlacement(st.place[k], innerW(), innerH(), { w: 0, h: 0 })
                                   : clampPlacement(initialPlacement(k, wins[k], i), innerW(), innerH(), narrowPolicy(wins[k]) === 'maximized' ? { w: 0, h: 0 } : null);
+        if (saved && saved.intent && saved.intent.length === (contentSized(k) ? 2 : 4)) {
+          st.place[k].intent = saved.intent;
+          // A content-sized mount's stored w/h are not its intrinsic size.
+          if (saved.intent.length === 2) {
+            st.place[k].x = saved.x;
+            st.place[k].y = saved.y;
+          }
+        }
       });
       if (!st.top) st.top = (named && Array.isArray(named.zOrder) ? stackOf(st).filter(function (k) { return !isHidden(st, k); }) : st.open.filter(function (k) { return !st.min[k]; })).pop() || null;
       normalizeDocks(st);

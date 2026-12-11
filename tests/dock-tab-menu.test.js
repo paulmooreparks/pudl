@@ -1,4 +1,4 @@
-const { launch, ROOT } = require('./lib');
+const { launch, ROOT, settled } = require('./lib');
 const assert = require('assert/strict');
 (async () => {
   const browser = await launch();
@@ -16,6 +16,7 @@ const assert = require('assert/strict');
     await page.waitForFunction(() => { const list=document.querySelector('[data-dock-edge="right"] .win-dock-tablist');return list.scrollWidth > list.clientWidth + 1; });
     assert.ok(await page.locator('[data-dock-edge="right"] .win-dock-tablist').evaluate(list => list.scrollWidth > list.clientWidth + 1), 'public tab minimum width establishes real overflow');
     await page.locator('[data-dock-key="a"]').click();
+    await settled(page);
     await page.waitForFunction(() => !document.querySelector('[data-dock-menu="a"]').hidden);
     const active = await page.locator('[data-dock-menu="a"]').boundingBox();
     const strip = await page.locator('[data-dock-edge="right"] .win-dock-tablist').boundingBox();
