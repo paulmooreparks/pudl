@@ -1291,6 +1291,9 @@ Four kinds of query parameter describe the windows, alongside whatever parameter
 | `top` | one key | the active window, drawn above the others; when it names a minimised window, which it does after minimise-all, no window is active, and that window comes back in front on restoring them |
 | `min` | keys, comma-separated | the minimised windows, which stay open and show only in the dock |
 | `p.<key>` | `<mode>:<x>,<y>,<w>,<h>` | one window's placement |
+| `p.intent.<key>` | `x,y,w,h` or `x,y` | desired floating rectangle while a shared side dock constrains it |
+
+A shared side dock can push a floating window inward or temporarily reduce its size. Its `p.<key>` still describes the displayed placement relative to the inner area. While the dock constrains that placement, `p.intent.<key>` records the desired origin and size as fractions of the entire window layer. Content-sized windows record only the origin and retain their intrinsic size. Reopening a saved address restores the displayed placement first. The next dock change uses the saved intent and drops it once the rectangle fits. A completed move or resize replaces that window’s prior intent. Addresses without the field use their recorded placement as supplied. Resizing the viewport still scales the displayed inner-relative placement.
 
 A key names a record and is made of letters, digits, `-` and `_`. The mode is `floating`, `maximized`, `left` or `right`, the last two being the snapped halves; the zones and the docks below add modes of their own. The four numbers are the window's left edge, top edge, width and height as fractions of the layer, from 0 to 1, with at most three decimal places. A maximised or snapped window keeps its floating numbers, which are where it returns when restored. For example:
 
