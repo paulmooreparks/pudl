@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.116.4 (2026-12-15)
+
+- A toolbar command menu button no longer reads the rows a closed menu left behind, so a locked command shows disabled with its reason before it is ever opened and an opened-and-closed menu leaves its button enabled. A fold menu button likewise follows its controls and no longer stays disabled from rows drawn the last time it opened.
+
+Projects should replace the complete matching distribution. No host integration changes are required.
+
 ## 0.116.3 (2026-12-11)
 
 - Floating windows retain their desired placement while shared side docks constrain them and restore it as space becomes available. A saved address carries the optional `p.intent.<key>` field alongside its displayed placement. Fitting uses current window size limits, and completed manual moves or resizes replace prior intent.
