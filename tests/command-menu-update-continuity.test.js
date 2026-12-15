@@ -208,6 +208,48 @@ const { launch, ROOT } = require('./lib');
       await p.keyboard.press('Escape'); await settle();
       check('fold: Escape still closes it', !(await fstate()).open);
     }
+    /* A command menu's button follows its command, not the rows a closed menu left behind. */
+    await fresh({ modeOff: true });
+    const btn = () => p.evaluate(() => { const b = document.getElementById('mode-btn'); return { disabled: b.disabled, title: b.title, open: document.getElementById(b.getAttribute('popovertarget')).matches(':popover-open') }; });
+    s = await btn();
+    check('a locked command menu is disabled before it is ever opened, with its reason', s.disabled && /Locked for now/.test(s.title), s);
+    await p.evaluate(() => { __f.modeOff = false; pudlCommands.changed(); }); await settle();
+    await openTo('Mode B');
+    await p.keyboard.press('Escape'); await settle();
+    s = await btn();
+    check('the menu opened and closed leaves its button enabled', !s.disabled && !s.open, s);
+    await p.evaluate(() => { __f.modeOff = true; pudlCommands.changed(); }); await settle();
+    s = await btn();
+    check('locked again after one opening, the button stays disabled with its reason', s.disabled && /Locked for now/.test(s.title) && !s.open, s);
+    await p.evaluate(() => { document.getElementById('mode-btn').click(); }); await settle();
+    check('and a click does not open it', !(await btn()).open);
+    await p.evaluate(() => { __f.modeOff = false; pudlCommands.changed(); }); await settle();
+    s = await btn();
+    check('unlocked again, the button is enabled', !s.disabled && !/Locked for now/.test(s.title), s);
+    await openTo('Mode B');
+    await p.evaluate(() => { __f.modeOff = true; pudlCommands.changed(); }); await settle();
+    s = await btn();
+    check('disabling the command of an open menu closes it and leaves its button disabled', s.disabled && !s.open, s);
+
+    /* A folded group's menu button does not stay disabled from rows drawn when it was last opened. */
+    await fresh();
+    await p.evaluate(() => {
+      const w = document.createElement('div');
+      w.style.width = '90px';
+      w.innerHTML = '<div class="toolbar" role="toolbar" aria-label="Plain" data-toolbar-fold id="plain"><div class="toolbar-group" data-toolbar-group="Plain" data-toolbar-glyph="list">' +
+        '<button type="button" id="one" disabled>One</button><button type="button" id="two" disabled>Two</button></div></div>';
+      document.body.appendChild(w);
+    });
+    await p.waitForFunction(() => { const b = document.querySelector('#plain .toolbar-fold > .menu-btn'); return b && b.getClientRects().length > 0; });
+    await settle();
+    const pbtn = () => p.evaluate(() => { const b = document.querySelector('#plain .toolbar-fold > .menu-btn'); return { disabled: b.disabled, open: document.getElementById(b.getAttribute('popovertarget')).matches(':popover-open') }; });
+    await p.evaluate(() => { document.querySelector('#plain .toolbar-fold > .menu-btn').click(); }); await settle();
+    s = await pbtn();
+    check('a fold menu opens while every control in its group is disabled', s.open && !s.disabled, s);
+    await p.keyboard.press('Escape'); await settle();
+    await p.evaluate(() => { document.getElementById('two').disabled = false; }); await settle();
+    s = await pbtn();
+    check('closed, with one control enabled again, its fold button is enabled', !s.disabled && !s.open, s);
   } catch (e) { console.error(e); failed++; }
   finally { await b.close(); }
   if (failed) { console.log(failed + ' failed'); process.exitCode = 1; }

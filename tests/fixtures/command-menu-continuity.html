@@ -30,7 +30,8 @@
        bOff       Mode B disabled
        gone       the Mode menu hidden
        removed    the Mode menu's command no longer registered
-       modeOff    the Mode menu's command disabled
+       modeOff    the Mode menu's command disabled, with a reason
+       tidyOff    the Tidy command disabled
        reverse    the three modes in reverse order
        extra      how many Item rows follow them
        dropItem   the id of an Item row taken out of the menu
@@ -38,7 +39,7 @@
        dupsSwap   those two rows in the other order
        dupReplace dup-a replaced by dup-c, also labelled Same
        withPanel  a command with a panel of its own, a search field, among the rows */
-    window.__f = { mode: 'a', bOff: false, gone: false, removed: false, modeOff: false, reverse: false, extra: 20, dropItem: null,
+    window.__f = { mode: 'a', bOff: false, gone: false, removed: false, modeOff: false, reverse: false, tidyOff: false, extra: 20, dropItem: null,
       dups: false, dupsSwap: false, dupReplace: false, withPanel: false, panelDraws: 0, log: [] };
     document.addEventListener('DOMContentLoaded', function () {
       pudlCommands.register(document.body, function () {
@@ -50,7 +51,7 @@
         if (f.dupsSwap) dups.reverse();
         var lead = f.withPanel ? ['find'] : [];
         var list = [
-          { id: 'tidy', label: 'Tidy', run: function () { f.log.push('tidy'); } },
+          { id: 'tidy', label: 'Tidy', disabled: function () { return f.tidyOff; }, run: function () { f.log.push('tidy'); } },
           { id: 'mode-a', label: 'Mode A', choice: 'mode', checked: function () { return f.mode === 'a'; }, run: function () { f.mode = 'a'; f.log.push('a'); } },
           { id: 'mode-b', label: 'Mode B', choice: 'mode', disabled: function () { return f.bOff; }, checked: function () { return f.mode === 'b'; }, run: function () { f.mode = 'b'; f.log.push('b'); } },
           { id: 'mode-c', label: 'Mode C', choice: 'mode', checked: function () { return f.mode === 'c'; }, run: function () { f.mode = 'c'; f.log.push('c'); } },
@@ -66,7 +67,7 @@
             box.appendChild(input);
           } }
         ];
-        if (!f.removed) list.push({ id: 'mode', label: 'Mode', hidden: function () { return f.gone; }, disabled: function () { return f.modeOff; }, items: lead.concat(modes, dups, extra) });
+        if (!f.removed) list.push({ id: 'mode', label: 'Mode', hidden: function () { return f.gone; }, disabled: function () { return f.modeOff; }, reason: function () { return f.modeOff ? 'Locked for now' : null; }, items: lead.concat(modes, dups, extra) });
         extra.forEach(function (id) { var n = id.slice(5); list.push({ id: id, label: 'Item ' + n, run: function () { f.log.push(id); } }); });
         return list;
       });
