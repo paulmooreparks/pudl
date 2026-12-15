@@ -180,11 +180,15 @@
     all.forEach(function (c) { tabStop(bar, c, c === on ? 0 : -1); });
   }
 
-  /* A menu button is disabled while its rows all are. */
+  /* A menu button is disabled while its rows all are. Only a menu whose
+     rows are always there is read: a command's menu and a fold menu draw
+     their rows as they open (0.116.4), so what stays in them after they
+     close is out of date, and the command, or the controls it folds, say
+     whether the button works. */
   function menus(bar) {
     bar.querySelectorAll('.menu > .menu-btn[popovertarget]').forEach(function (b) {
       var p = document.getElementById(b.getAttribute('popovertarget'));
-      if (!p) return;
+      if (!p || b.__pudlMenu === p || b.hasAttribute('data-command') || p.__toolbarOwner) return;
       var rows = p.querySelectorAll('.menu-action');
       if (!rows.length) return;
       var any = Array.prototype.some.call(rows, function (r) { return !r.disabled && r.getAttribute('aria-disabled') !== 'true'; });
