@@ -507,21 +507,22 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 /* A second part of the title, data-win-detail, after the title and a
-   separator. The title has priority: the detail gives way first, down to
-   six characters and an ellipsis, and below that both shrink, the title
-   keeping about two thirds. */
-.win-head:has(> .win-title-detail:not([hidden])) > .win-title { flex: 2 1 auto; }
+   separator. When space is short both shrink, in proportion to their
+   content widths, and the detail stops at 7ch. The title does not grow, so
+   the detail stays beside it. In the title bar the detail's end margin takes
+   any space left past its cap, which keeps what follows at the far end. */
+.win-head:has(> .win-title-detail:not([hidden])) > .win-title { flex: 0 1 auto; }
 .win-title-detail {
-  flex: 1 1 auto; min-width: 7ch; max-width: 40%;
+  flex: 1 1 auto; min-inline-size: 7ch; max-inline-size: 40%;
   font: 500 var(--text-md)/1.3 var(--font); opacity: .8;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  margin-inline-start: -4px;
+  margin-inline-start: -4px; margin-inline-end: auto;
 }
 .win-title-detail::before { content: var(--win-title-sep, " · "); white-space: pre; }
 .win[data-win-edge] .win-title-detail { font-size: var(--text-sm); }
-.win-item-detail { font-weight: 500; opacity: .8; min-width: 7ch; max-width: 40%; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win-item-detail { font-weight: 500; opacity: .8; min-width: 7ch; max-width: 40%; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .win-item-detail::before { content: var(--win-title-sep, " · "); white-space: pre; }
-.win-item-title:has(+ .win-item-detail:not([hidden])) { flex: 2 1 auto; min-width: 0; }
+.win-item-title:has(+ .win-item-detail:not([hidden])) { min-width: 0; }
 .win-chrome { flex: none; display: inline-flex; gap: 5px; align-items: center; }
 .win-statuses { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); color: inherit; }
 .win-status {
@@ -903,6 +904,8 @@
 .win-bar .win-dock > .win-tab > .win-item-title { min-width: 0; }
 .win-bar .win-dock > [data-win-tab-over] { display: none; }
 .win-bar .win-dock > .win-tab[data-win-tab-squeeze] { min-width: 0; }
+/* The script marks an entry too narrow for its title and detail together. */
+.win-bar .win-dock > .win-tab[data-win-tab-detail-over] > .win-item-detail { display: none; }
 /* Full names remain in the accessibility tree and existing tooltips. */
 .win-bar[data-win-bar-glyphs]:not([data-win-bar-priority]) :is(.win-item-title, .win-bar-label) {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
