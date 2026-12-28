@@ -95,6 +95,10 @@ In a dialog the action that leaves things as they were comes first and the actio
 
 Build a toolbar from groups of controls in a `.toolbar[role="toolbar"]`, and load `pudl-toolbar.js`. The toolbar is one stop in the Tab order, and the arrow keys move along its buttons. A field in a toolbar, such as a search box or a page number, keeps its own keys and is a Tab stop of its own, so two fields side by side are filled as in a form. Put a group that holds a field in `data-toolbar-keep` so that a folding toolbar never folds it away.
 
+If a group's menu contains a form other than the kind described next, put the group in `data-toolbar-keep`. A folded menu leaves such a form out.
+
+A folded menu can list a form whose direct children are only hidden inputs, plain-text `.menu-empty` notices, and submit buttons marked `.menu-action` that belong to that form and have no `data-command`. A folded action activates its original submit button and preserves the submitter and fields. The folded menu leaves out `hidden` rows and forms, shows a disabled button's row as disabled, and shows a notice as plain text that cannot be activated.
+
 When an applet has commands, declare them once with `pudlCommands.register` and point controls at them with `data-command`, rather than wiring each button's click and state by hand. The controls then take their words, glyph, key, state and tooltip from one place, the menu bar lists their keys, and an agent can list and run them by id with `pudlCommands.list` and `pudlCommands.run`. The command table is a preview, described in `dist/pudl-commands.js` and `docs/proposals/toolbar-commands.md`.
 
 ## Status and colour

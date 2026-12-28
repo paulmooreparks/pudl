@@ -1,6 +1,6 @@
 /* ==========================================================================
    PUDL, the Pleasantly Usable Design Language (pronounced "puddle").
-   Version 0.116.4.
+   Version 0.116.5.
 
    PUDL gives every affordance one visual representation, so that somebody
    who has learned it once can use any application built with it on sight.
@@ -741,6 +741,12 @@ table, input, select, textarea, time, data, output, code, kbd, samp, .num,
 /* A topbar holding a menu bar that folds itself keeps to one line, so the
    bar, not the topbar's wrapping, decides what gives way. */
 .topbar:has(> [data-menubar].menubar-ready):has(> :is([data-fold-order], .toolbar-fold-ready, [data-menubar-ribbon])) { flex-wrap: nowrap; }
+/* The holder of the bar's chrome keeps its width there because its pills
+   do not shrink with it: a narrower holder leaves them drawn over the
+   control beside it, and the menu bar, measuring too small a shortfall,
+   keeps width it should give up. A holder with a folding toolbar in it may
+   shrink, so that toolbar can fold. */
+.topbar:has(> [data-menubar].menubar-ready):has(> :is([data-fold-order], .toolbar-fold-ready, [data-menubar-ribbon])) > .topbar-chrome:not(:has([data-toolbar-fold])) { flex: none; }
 /* The first thing in the bar to give way: Show as ribbon as its glyph
    alone, its words its name and its tooltip. */
 .menubar-ribbon-toggle.menubar-ribbon-toggle-glyph > .toolbar-words { display: none; }
