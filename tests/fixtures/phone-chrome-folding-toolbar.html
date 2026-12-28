@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shared top bar control: folding toolbar inside topbar-chrome</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script src="/dist/pudl-theme.js"></script>
+<link rel="stylesheet" href="/dist/pudl.css">
+<script src="/dist/pudl-skins.js"></script>
+<style>
+  .topbar { position: relative; justify-content: flex-start; padding-block: 6px; padding-inline: 8px; }
+  .topbar .site-menubar { flex: 0 1 auto; }
+  .source-switch { flex: none; display: flex; align-items: center; margin-inline-start: var(--space-2); }
+  .topbar-chrome .toolbar { max-width: 100%; }
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="topbar" id="chrome-fold-bar">
+    <nav class="site-menubar" data-menubar aria-label="Workspace">
+      <ul data-menubar-source hidden>
+        <li data-menubar-id="site">Workspace
+          <ul>
+            <li><a href="#home">Home</a></li>
+          </ul>
+        </li>
+        <li data-menubar-id="go" data-menu-glyph="home">Go
+          <ul>
+            <li><a href="#reading">Reading</a></li>
+          </ul>
+        </li>
+      </ul>
+      <a class="brand" href="#home">Workspace</a>
+    </nav>
+    <div class="source-switch" data-fold-order="none">
+      <a class="topbar-pill" href="#reading">Reading</a>
+    </div>
+    <div class="topbar-chrome" id="chrome-holder">
+      <div class="toolbar" id="chrome-toolbar" role="toolbar" aria-label="Chrome tools" data-toolbar-fold data-toolbar-captions="none">
+        <div class="toolbar-group" role="group" aria-label="Actions" data-toolbar-group="Actions" data-toolbar-glyph="plus">
+          <button class="btn btn-sm" type="button"><span class="glyph" style="--glyph: var(--glyph-plus)" aria-hidden="true"></span><span class="toolbar-words">New entry</span></button>
+          <button class="btn btn-sm" type="button"><span class="glyph" style="--glyph: var(--glyph-pin)" aria-hidden="true"></span><span class="toolbar-words">Pin item</span></button>
+        </div>
+        <div class="toolbar-group" role="group" aria-label="View" data-toolbar-group="View" data-toolbar-glyph="eye">
+          <button class="btn btn-sm" type="button"><span class="glyph" style="--glyph: var(--glyph-eye)" aria-hidden="true"></span><span class="toolbar-words">Preview</span></button>
+          <button class="btn btn-sm" type="button"><span class="glyph" style="--glyph: var(--glyph-list)" aria-hidden="true"></span><span class="toolbar-words">Outline</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+<script src="/dist/pudl-menu.js" defer></script>
+<script src="/dist/pudl-commands.js" defer></script>
+<script src="/dist/pudl-toolbar.js" defer></script>
+<script src="/dist/pudl-menubar.js" defer></script>
+</body>
+</html>

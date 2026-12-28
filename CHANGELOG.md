@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.116.5 (2026-12-28)
+
+- In a top bar with a menu bar that folds itself, `.topbar-chrome` now keeps its width, so its pills are no longer drawn over the control beside it at narrow widths and the menu bar gives up the width it should. A `.topbar-chrome` holding a folding toolbar still shrinks, so that toolbar can fold.
+- A folded toolbar menu now lists a form whose direct children are only hidden inputs, plain-text `.menu-empty` notices and submit buttons marked `.menu-action` that belong to the form and have no `data-command`. A folded action activates the original button, which keeps the submitter and the form's fields. Hidden rows and forms are left out, disabled buttons show as disabled and notices show as plain text.
+- A folded menu leaves out any other form, as before. Put a group whose menu holds one in `data-toolbar-keep`.
+
+Projects should replace the complete matching distribution. A project whose folding toolbar has a group with another kind of form in its menu should add `data-toolbar-keep` to that group.
+
 ## 0.116.4 (2026-12-15)
 
 - A toolbar command menu button no longer reads the rows a closed menu left behind, so a locked command shows disabled with its reason before it is ever opened and an opened-and-closed menu leaves its button enabled. A fold menu button likewise follows its controls and no longer stays disabled from rows drawn the last time it opened.

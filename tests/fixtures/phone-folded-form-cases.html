@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Folded forms cases: overrides, disabled, hidden, notices and kept unsupported form</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script src="/dist/pudl-theme.js"></script>
+<link rel="stylesheet" href="/dist/pudl.css">
+<link rel="stylesheet" href="/dist/pudl-windows.css">
+<script src="/dist/pudl-skins.js"></script>
+<style>
+  body { margin: 16px; }
+  .box { border: 1px dashed var(--border); margin-block: 8px 20px; width: 820px; }
+</style>
+</head>
+<body>
+
+<div class="box" id="cases-box">
+  <div class="toolbar" id="cases-bar" role="toolbar" aria-label="Form cases" data-toolbar-fold data-toolbar-captions="none">
+    <div class="toolbar-group" role="group" aria-label="Marks" data-toolbar-keep>
+      <button class="btn btn-sm" type="button" aria-pressed="false"><span class="glyph" style="--glyph: var(--glyph-pin)" aria-hidden="true"></span><span class="toolbar-words">Save</span></button>
+      <button class="btn btn-sm" type="button" aria-pressed="false"><span class="glyph" style="--glyph: var(--glyph-tick)" aria-hidden="true"></span><span class="toolbar-words">Mark read</span></button>
+    </div>
+
+    <div class="toolbar-group" role="group" aria-label="Collect" data-toolbar-group="Collect" data-toolbar-glyph="stash">
+      <div class="menu">
+        <button class="btn btn-sm menu-btn collect-btn" type="button" popovertarget="cases-menu" title="Manage collections"><span class="glyph" style="--glyph: var(--glyph-stash)" aria-hidden="true"></span><span class="toolbar-words">Collect</span></button>
+        <div class="menu-panel collect-menu" id="cases-menu" popover aria-label="Manage collections">
+          <form id="form-multi" action="/items/default" method="post">
+            <input type="hidden" name="entry" value="99">
+            <button id="sub-add" class="menu-action" type="submit" name="intent" value="add" formaction="/items/add" formmethod="post"><span class="glyph" style="--glyph: var(--glyph-plus)" aria-hidden="true"></span> Add item</button>
+            <button id="sub-archive" class="menu-action" type="submit" name="intent" value="archive" formaction="/items/archive" formmethod="get" aria-label="Archive item 99 to vault"><span class="glyph" style="--glyph: var(--glyph-check)" aria-hidden="true"></span> Archive</button>
+          </form>
+
+          <form id="form-disabled" action="/items/disabled" method="post">
+            <input type="hidden" name="entry" value="99">
+            <button id="sub-disabled" class="menu-action" type="submit" name="state" value="disabled" disabled>Disabled submit</button>
+            <button id="sub-aria-disabled" class="menu-action" type="submit" name="state" value="aria-disabled" aria-disabled="true">Aria disabled submit</button>
+          </form>
+
+          <form id="form-hidden-btn" action="/items/partial" method="post">
+            <input type="hidden" name="entry" value="99">
+            <button id="sub-hidden" class="menu-action" type="submit" hidden>Hidden submit</button>
+            <button id="sub-visible-sibling" class="menu-action" type="submit" name="kept" value="yes">Visible sibling</button>
+          </form>
+
+          <form id="form-hidden" action="/items/hidden-form" method="post" hidden>
+            <input type="hidden" name="entry" value="99">
+            <button id="sub-in-hidden-form" class="menu-action" type="submit">Hidden form action</button>
+          </form>
+
+          <form id="form-notice-plain" action="/items/full-plain" method="post">
+            <input type="hidden" name="entry" value="99">
+            <p class="menu-empty">Form passive notice</p>
+          </form>
+
+          <form id="form-notice-nested" action="/items/full" method="post">
+            <input type="hidden" name="entry" value="99">
+            <p class="menu-empty">Notice with <a href="#nested-link">nested link</a> text</p>
+          </form>
+
+          <p class="menu-empty" id="direct-notice">Direct passive <a href="#direct-link">notice</a></p>
+          <p class="menu-empty" id="hidden-direct-notice" hidden>Hidden direct notice</p>
+
+          <button id="ordinary-action" class="menu-action" type="button" aria-label="Ordinary longer label">Ordinary</button>
+
+          <form id="form-unsupported-editable" action="/items/editable" method="post">
+            <input type="text" name="note" required value="">
+            <button id="sub-unsupported-editable" class="menu-action" type="submit">Unsupported editable</button>
+          </form>
+
+          <form id="form-unsupported-cmd" action="/items/cmd" method="post">
+            <input type="hidden" name="entry" value="99">
+            <button id="sub-unsupported-cmd" class="menu-action" type="submit" data-command="sample-cmd">Command submit</button>
+          </form>
+
+          <hr class="menu-sep">
+          <div class="md-row"><a class="md-item" href="#manage">Manage items&hellip;</a></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar-group" role="group" aria-label="Quick note" data-toolbar-group="Quick note" data-toolbar-end data-toolbar-keep>
+      <div class="menu">
+        <button class="btn btn-sm menu-btn" id="kept-form-btn" type="button" popovertarget="kept-form-menu"><span class="glyph" style="--glyph: var(--glyph-document)" aria-hidden="true"></span><span class="toolbar-words">Note</span></button>
+        <div class="menu-panel" id="kept-form-menu" popover aria-label="Quick note">
+          <form id="form-kept-editable" action="/items/kept-note" method="post">
+            <input type="hidden" name="entry" value="99">
+            <input id="kept-note-input" type="text" name="note" required aria-label="Note text">
+            <button id="sub-kept-editable" class="menu-action" type="submit" name="save" value="note">Save kept note</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/dist/pudl-windows.js" defer></script>
+<script src="/dist/pudl-menu.js" defer></script>
+<script src="/dist/pudl-commands.js" defer></script>
+<script src="/dist/pudl-toolbar.js" defer></script>
+<script>
+  window.__submits = [];
+  window.__ordinaryClicks = 0;
+  document.getElementById('ordinary-action').addEventListener('click', function () { window.__ordinaryClicks++; });
+  window.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = e.target, by = e.submitter, fields = [];
+    new FormData(f, by).forEach(function (v, k) { fields.push([k, v]); });
+    window.__submits.push({
+      form: f,
+      submitter: by,
+      formId: f.id,
+      submitterId: by ? by.id : null,
+      method: (f.getAttribute('method') || 'get').toUpperCase(),
+      action: f.getAttribute('action') || '',
+      formAction: by ? by.getAttribute('formaction') : null,
+      formMethod: by ? by.getAttribute('formmethod') : null,
+      fields: fields,
+      defaultPrevented: e.defaultPrevented
+    });
+  }, true);
+</script>
+</body>
+</html>

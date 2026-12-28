@@ -580,15 +580,58 @@
   }
 
   /* A menu's rows copied into another panel: its actions as rows that
-     press them, its headings, separators and place rows as they are. */
+     press them, its headings, notices, separators and place rows as they
+     are, and the rows of a form a menu can post without script. What is
+     hidden is left out. */
   function copyMenu(source, into) {
     if (!source) return;
+    var inForm = source.matches('form');
     Array.prototype.forEach.call(source.children, function (c) {
-      if (c.matches('.menu-action')) into.appendChild(proxyRow(c, false));
+      if (c.hidden) return;
+      if (c.matches('.menu-action')) into.appendChild(inForm ? formRow(c) : proxyRow(c, false));
       else if (c.matches('.menu-check')) {
         var box = c.querySelector('input');
         if (box) into.appendChild(proxyRow(box, false));
       } else if (c.matches('.md-section-label, .menu-sep, .md-row')) into.appendChild(c.cloneNode(true));
+      else if (c.matches('.menu-empty')) into.appendChild(noticeRow(c));
+      else if (c.matches('form') && menuForm(c)) copyMenu(c, into);
+    });
+  }
+
+  /* A row for a form's button shows the button's own words, with its longer
+     accessible name where it has one. */
+  function formRow(ctl) {
+    var r = proxyRow(ctl, false);
+    var name = ctl.getAttribute('aria-label');
+    if (!name) return r;
+    var seen = ctl.cloneNode(true);
+    seen.querySelectorAll('[aria-hidden="true"], .visually-hidden, .menubar-shortcut').forEach(function (n) { n.remove(); });
+    var words = seen.textContent.trim();
+    if (words) {
+      r.querySelector('.menu-words').textContent = words;
+      r.setAttribute('aria-label', name);
+    }
+    return r;
+  }
+
+  /* A notice is copied as its words alone, so the copy holds nothing that
+     takes focus or submits. */
+  function noticeRow(notice) {
+    var p = el('p', 'menu-empty');
+    p.textContent = notice.textContent.trim();
+    return p;
+  }
+
+  /* The forms whose rows can be copied: hidden inputs, notices and submit
+     buttons of the form's own marked .menu-action. A row presses the
+     button where it stands, so the form stays and nothing in it is copied.
+     A form with anything else, such as a field to fill in or a button a
+     command runs, is left to its own menu. */
+  function menuForm(form) {
+    return Array.prototype.every.call(form.children, function (c) {
+      if (c.matches('input[type="hidden"]')) return true;
+      if (c.matches('.menu-empty')) return !c.querySelector('a[href], button, input, select, textarea, [tabindex]');
+      return c.matches('button.menu-action:not([data-command])') && c.type === 'submit' && c.form === form;
     });
   }
 

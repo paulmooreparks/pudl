@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Folded forms: form rows inside a folded toolbar menu</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script src="/dist/pudl-theme.js"></script>
+<link rel="stylesheet" href="/dist/pudl.css">
+<link rel="stylesheet" href="/dist/pudl-windows.css">
+<script src="/dist/pudl-skins.js"></script>
+<style>
+  body { margin: 16px; }
+  .box { border: 1px dashed var(--border); margin-block: 8px 20px; }
+  .box.wide { width: 720px; }
+  .box.narrow { width: 330px; }
+</style>
+</head>
+<body>
+
+<div class="box wide">
+  <div class="toolbar" id="bar-wide" role="toolbar" aria-label="Entry, wide" data-toolbar-fold data-toolbar-captions="none">
+    <div class="toolbar-group" role="group" aria-label="Marks" data-toolbar-keep>
+      <button class="btn btn-sm" type="button" aria-pressed="false"><span class="glyph" style="--glyph: var(--glyph-pin)" aria-hidden="true"></span><span class="toolbar-words">Save</span></button>
+      <button class="btn btn-sm" type="button" aria-pressed="false"><span class="glyph" style="--glyph: var(--glyph-tick)" aria-hidden="true"></span><span class="toolbar-words">Mark read</span></button>
+    </div>
+    <div class="toolbar-group" role="group" aria-label="Collect" data-toolbar-group="Collect" data-toolbar-glyph="stash">
+      <div class="menu">
+        <button class="btn btn-sm menu-btn collect-btn" type="button" popovertarget="collect-wide" title="Add this entry to a collection"><span class="glyph" style="--glyph: var(--glyph-stash)" aria-hidden="true"></span><span class="toolbar-words">Collect</span></button>
+        <div class="menu-panel collect-menu" id="collect-wide" popover aria-label="Add this entry to a collection">
+          <form action="/collections/7/items" method="post" data-win-submit>
+            <input type="hidden" name="entry" value="42"><input type="hidden" name="back" value="/entries/42">
+            <button class="menu-action" type="submit">Reading list</button>
+          </form>
+          <form action="/collections/8/items" method="post" data-win-submit>
+            <input type="hidden" name="entry" value="42"><input type="hidden" name="back" value="/entries/42">
+            <button class="menu-action" type="submit" aria-label="Recipes to try, which already holds this entry"><span class="glyph" style="--glyph: var(--glyph-check)" aria-hidden="true"></span> Recipes to try</button>
+          </form>
+          <form action="/collections/9/items" method="post" data-win-submit>
+            <input type="hidden" name="entry" value="42"><input type="hidden" name="back" value="/entries/42">
+            <button class="menu-action" type="submit">Garden plans</button>
+          </form>
+          <form action="/collections/10/items" method="post" data-win-submit>
+            <input type="hidden" name="entry" value="42"><input type="hidden" name="back" value="/entries/42">
+            <p class="menu-empty">Long reads is full</p>
+          </form>
+          <hr class="menu-sep">
+          <div class="md-row"><a class="md-item" href="#collections">Your collections&hellip;</a></div>
+        </div>
+      </div>
+    </div>
+    <div class="toolbar-group" role="group" aria-label="Go" data-toolbar-end data-toolbar-keep>
+      <a class="btn btn-sm" href="#previous"><span class="glyph" style="--glyph: var(--glyph-back)" aria-hidden="true"></span><span class="toolbar-words">Previous</span></a>
+      <a class="btn btn-sm" href="#next"><span class="toolbar-words">Next</span><span class="glyph" style="--glyph: var(--glyph-forward)" aria-hidden="true"></span></a>
+    </div>
+  </div>
+</div>
+
+<div class="box narrow">
+  <div class="toolbar" id="bar-narrow" role="toolbar" aria-label="Entry, narrow" data-toolbar-fold data-toolbar-captions="none">
+    <div class="toolbar-group" role="group" aria-label="Marks" data-toolbar-keep>
+      <button class="btn btn-sm" type="button" aria-pressed="false"><span class="glyph" style="--glyph: var(--glyph-pin)" aria-hidden="true"></span><span class="toolbar-words">Save</span></button>
+      <button class="btn btn-sm" type="button" aria-pressed="false"><span class="glyph" style="--glyph: var(--glyph-tick)" aria-hidden="true"></span><span class="toolbar-words">Mark read</span></button>
+    </div>
+    <div class="toolbar-group" role="group" aria-label="Collect" data-toolbar-group="Collect" data-toolbar-glyph="stash">
+      <div class="menu">
+        <button class="btn btn-sm menu-btn collect-btn" type="button" popovertarget="collect-narrow" title="Add this entry to a collection"><span class="glyph" style="--glyph: var(--glyph-stash)" aria-hidden="true"></span><span class="toolbar-words">Collect</span></button>
+        <div class="menu-panel collect-menu" id="collect-narrow" popover aria-label="Add this entry to a collection">
+          <form action="/collections/7/items" method="post" data-win-submit>
+            <input type="hidden" name="entry" value="42"><input type="hidden" name="back" value="/entries/42">
+            <button class="menu-action" type="submit">Reading list</button>
+          </form>
+          <form action="/collections/8/items" method="post" data-win-submit>
+            <input type="hidden" name="entry" value="42"><input type="hidden" name="back" value="/entries/42">
+            <button class="menu-action" type="submit" aria-label="Recipes to try, which already holds this entry"><span class="glyph" style="--glyph: var(--glyph-check)" aria-hidden="true"></span> Recipes to try</button>
+          </form>
+          <form action="/collections/9/items" method="post" data-win-submit>
+            <input type="hidden" name="entry" value="42"><input type="hidden" name="back" value="/entries/42">
+            <button class="menu-action" type="submit">Garden plans</button>
+          </form>
+          <form action="/collections/10/items" method="post" data-win-submit>
+            <input type="hidden" name="entry" value="42"><input type="hidden" name="back" value="/entries/42">
+            <p class="menu-empty">Long reads is full</p>
+          </form>
+          <hr class="menu-sep">
+          <div class="md-row"><a class="md-item" href="#collections">Your collections&hellip;</a></div>
+        </div>
+      </div>
+    </div>
+    <div class="toolbar-group" role="group" aria-label="Go" data-toolbar-end data-toolbar-keep>
+      <a class="btn btn-sm" href="#previous"><span class="glyph" style="--glyph: var(--glyph-back)" aria-hidden="true"></span><span class="toolbar-words">Previous</span></a>
+      <a class="btn btn-sm" href="#next"><span class="toolbar-words">Next</span><span class="glyph" style="--glyph: var(--glyph-forward)" aria-hidden="true"></span></a>
+    </div>
+  </div>
+</div>
+
+<script src="/dist/pudl-windows.js" defer></script>
+<script src="/dist/pudl-menu.js" defer></script>
+<script src="/dist/pudl-commands.js" defer></script>
+<script src="/dist/pudl-toolbar.js" defer></script>
+<script>
+  window.__submits = [];
+  window.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = e.target, by = e.submitter, fields = [];
+    new FormData(f, by).forEach(function (v, k) { fields.push([k, v]); });
+    window.__submits.push({
+      form: f,
+      submitter: by,
+      method: (f.getAttribute('method') || 'get').toUpperCase(),
+      action: f.getAttribute('action') || '',
+      formAction: by && by.getAttribute('formaction'),
+      formMethod: by && by.getAttribute('formmethod'),
+      fields: fields,
+      defaultPrevented: e.defaultPrevented
+    });
+  }, true);
+</script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shared top bar: status holder beside menu bar and source switch</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script src="/dist/pudl-theme.js"></script>
+<link rel="stylesheet" href="/dist/pudl.css">
+<link rel="stylesheet" href="/dist/pudl-windows.css">
+<link rel="stylesheet" href="/dist/pudl-skin-bevel.css" data-pudl-skin="bevel">
+<link rel="stylesheet" href="/dist/pudl-skin-gel.css" data-pudl-skin="gel">
+<link rel="stylesheet" href="/dist/pudl-skin-glaze.css" data-pudl-skin="glaze">
+<link rel="stylesheet" href="/dist/pudl-skin-matte.css" data-pudl-skin="matte">
+<link rel="stylesheet" href="/dist/pudl-skin-ink.css" data-pudl-skin="ink">
+<link rel="stylesheet" href="/dist/pudl-skin-alloy.css" data-pudl-skin="alloy">
+<link rel="stylesheet" href="/dist/pudl-skin-alloy-bold.css" data-pudl-skin="alloy-bold">
+<link rel="stylesheet" href="/dist/pudl-skin-glass.css" data-pudl-skin="glass">
+<link rel="stylesheet" href="/dist/pudl-theme-bevel.css">
+<link rel="stylesheet" href="/dist/pudl-theme-gel.css">
+<link rel="stylesheet" href="/dist/pudl-theme-glaze.css">
+<script src="/dist/pudl-skins.js"></script>
+<style>
+  .topbar { position: relative; justify-content: flex-start; padding-block: 6px; padding-inline: 8px; }
+  .topbar .site-menubar { flex: 0 1 auto; }
+  .brand { display: inline-flex; align-items: center; gap: 6px; }
+  .brand img { display: block; width: 20px; height: 20px; }
+  .source-switch { flex: none; display: flex; align-items: center; margin-inline-start: var(--space-2); }
+  .source-seg a { display: inline-flex; align-items: center; gap: 6px; }
+  .source-count { font-variant-numeric: tabular-nums; }
+  .readout { margin: 16px 8px; font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="topbar">
+    <nav class="site-menubar" data-menubar aria-label="Example Reader">
+      <ul data-menubar-source hidden>
+        <li data-menubar-id="site"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='4' fill='%230b6b5d'/%3E%3C/svg%3E" alt=""> Example Reader
+          <ul>
+            <li><a href="#home">Home</a></li>
+            <li>-</li>
+            <li><a href="#settings">Settings</a></li>
+            <li><a href="#account">Account</a></li>
+          </ul>
+        </li>
+        <li data-menubar-id="go" data-menu-glyph="home">Go
+          <ul>
+            <li><a href="#reading">Reading</a></li>
+            <li><a href="#saved">Saved</a></li>
+            <li><a href="#folders">Folders</a></li>
+          </ul>
+        </li>
+        <li data-menubar-id="feed" data-menu-glyph="list">Feed
+          <ul>
+            <li><a href="#follow">Follow a feed&hellip;</a></li>
+            <li><a href="#import">Import OPML&hellip;</a></li>
+          </ul>
+        </li>
+        <li data-menubar-id="entry" data-menu-glyph="document">Entry
+          <ul>
+            <li><button type="button" data-shortcut="S" aria-checked="false">Saved</button></li>
+            <li><button type="button" data-shortcut="M" aria-checked="false">Read</button></li>
+          </ul>
+        </li>
+        <li data-menubar-id="view" data-menu-glyph="eye">View
+          <ul>
+            <li>Theme
+              <ul data-menu-radio>
+                <li><button type="button" data-theme-choice="light" aria-checked="false">Light</button></li>
+                <li><button type="button" data-theme-choice="dark" aria-checked="false">Dark</button></li>
+                <li><button type="button" data-theme-choice="system" aria-checked="false">Follow the system</button></li>
+              </ul>
+            </li>
+          </ul>
+        </li>
+        <li data-menubar-id="help" data-menu-glyph="info">Help
+          <ul>
+            <li><a href="#help">Keyboard and help</a></li>
+          </ul>
+        </li>
+      </ul>
+      <a class="brand" href="#home"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='4' fill='%230b6b5d'/%3E%3C/svg%3E" width="20" height="20" alt=""> Example Reader</a>
+    </nav>
+    <div class="source-switch" data-fold-order="none">
+      <nav class="seg source-seg" data-seg-menu aria-label="Lists">
+        <a href="#reading" aria-current="page"><span class="source-label">Reading</span> <span class="badge source-count">13<span class="visually-hidden"> unread</span></span></a><a href="#saved"><span class="source-label">Saved</span></a>
+      </nav>
+    </div>
+    <div class="topbar-chrome">
+      <nav class="status-area" aria-label="Status">
+        <a class="status-item account-status" href="#account"><span class="glyph status-picture" style="--glyph: var(--glyph-account)" aria-hidden="true"></span><span>Sign in</span></a>
+      </nav>
+    </div>
+  </div>
+</header>
+
+<script src="/dist/pudl-windows.js" defer></script>
+<script src="/dist/pudl-menu.js" defer></script>
+<script src="/dist/pudl-commands.js" defer></script>
+<script src="/dist/pudl-toolbar.js" defer></script>
+<script src="/dist/pudl-applets.js" defer></script>
+<script src="/dist/pudl-menubar.js" defer></script>
+<script src="/dist/pudl-regions.js" defer></script>
+<script src="/dist/pudl-md.js" defer></script>
+<script src="/dist/pudl-dialog.js" defer></script>
+<script src="/dist/pudl-tooltip.js" defer></script>
+<script src="/dist/pudl-toast.js" defer></script>
+<script src="/dist/pudl-fields.js" defer></script>
+</body>
+</html>
