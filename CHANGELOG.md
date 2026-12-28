@@ -5,6 +5,7 @@
 - The separator and detail now follow the window title without a wide gap. The status and window buttons stay at the trailing edge of the title bar.
 - In a collapsed side dock, the detail's size limits now apply along the vertical title instead of across the narrow strip.
 - Taskbar tabs, dock tabs and stack rows keep the title, detail and attention count together when space permits.
+- A narrow taskbar tab hides the secondary detail before it loses the window title, and its tooltip keeps the full name.
 
 Projects should replace the complete matching distribution. No host integration changes are required.
 

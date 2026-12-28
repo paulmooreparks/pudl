@@ -18,6 +18,16 @@ Check a long title with a short detail, a short title with a long detail and a n
 
 The taskbar, dock tabs and stack rows share item styles. An icon-only rail must retain its tooltip. The full title and detail should remain available in the existing window menu.
 
+## Narrow taskbar tabs
+
+The window title takes priority over its detail in a taskbar tab. If the detail's minimum would leave no readable title, hide the detail and its separator together. Keep the attention count and state inside the tab. Its accessible name and tooltip retain the full title and detail. Restore the detail when the pair fits again. The taskbar's existing rules still govern when the whole label folds to a glyph.
+
+Each time the taskbar fits its entries, it first restores the details for measurement. After the taskbar has allocated space, it hides a detail if the title is truncated and has less room than the detail's 7ch minimum. A short title that fits in less than 7ch can still show its detail. The taskbar measures all the titles before hiding any details so that one change cannot affect the next measurement.
+
+At a 520px viewport, the test tab in 0.116.5 shows the detail "Feed" but leaves only 0px to 2px for the title "Solo". The text range can report the full width of "Solo" even when the tab clips every letter. Compare the rendered title box to the text it must show. Exercise the same content in a 150px tab, then widen the tab and check that the detail returns.
+
+## Vertical title bars
+
 Collapse a single side dock with a visible vertical title. Check the spacing down the strip and verify that the detail fits across it. The buttons must remain inside the strip at the trailing edge.
 
 ## Where the spare space goes

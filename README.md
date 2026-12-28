@@ -12,7 +12,7 @@ The web implementation is a stylesheet, a small theme script and a font, with op
 
 ## Release 0.116.6
 
-[PUDL 0.116.6](https://github.com/paulmooreparks/pudl/releases/tag/v0.116.6) keeps the separator and detail beside the window title even in a wide title bar. The status and window buttons stay at the trailing edge. Tabs and stack rows keep the attention count beside the detail. Replace the complete matching distribution.
+[PUDL 0.116.6](https://github.com/paulmooreparks/pudl/releases/tag/v0.116.6) keeps the separator and detail beside the window title even in a wide title bar. The status and window buttons stay at the trailing edge. Tabs and stack rows keep the attention count beside the detail. A narrow taskbar tab hides the detail before it loses the title, and its tooltip keeps the full name. Replace the complete matching distribution.
 
 [PUDL 0.116.5](https://github.com/paulmooreparks/pudl/releases/tag/v0.116.5) keeps a shared top bar's theme and account controls from being drawn over a neighbouring control at narrow widths, and lists supported forms in a folded toolbar menu. A group whose menu holds any other form belongs in `data-toolbar-keep`. Replace the complete matching distribution.
 
@@ -130,10 +130,10 @@ With floating windows as well:
 
 ```html
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.116.6/dist/pudl-windows.css"
-      integrity="sha384-uyv1HO2wUrYNrrbvleDOaDfhZr5rZIw2mGG8yYzOA9NfV8WfdRWqOUS+dDKxqpfO"
+      integrity="sha384-qaFsIxsuwSsDgYDwW6dUEdT/tgp7rJZ6HTSf87EjbemE7zGbZRrJzR93dNsyBbi6"
       crossorigin="anonymous">
 <script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.116.6/dist/pudl-windows.js" defer
-        integrity="sha384-4w9iZ5m5GplIF3MLjJMgjzH+uM/uGC1fUxKYiOJRKCvuVAhTj2casTHqGnZRq04D"
+        integrity="sha384-W4yklWXHXwugf3UVr4GnX6mSHDTDRX/kueu0jkw2nvpLGqN3mHi2b2opZAHLEnma"
         crossorigin="anonymous"></script>
 ```
 

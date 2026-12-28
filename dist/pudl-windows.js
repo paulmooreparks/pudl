@@ -5842,7 +5842,7 @@
       if (k.indexOf('pin:') === 0) {
         var original = Array.from(dock.children).find(function (el) { return entryId(el) === k; });
         var pin = original ? original.cloneNode(true) : document.createElement('span');
-        pin.removeAttribute('id'); pin.removeAttribute('data-win-tab-over'); pin.removeAttribute('data-win-tab-squeeze'); pin.removeAttribute('data-win-tab-glyph'); copy.appendChild(pin); return pin;
+        pin.removeAttribute('id'); pin.removeAttribute('data-win-tab-over'); pin.removeAttribute('data-win-tab-squeeze'); pin.removeAttribute('data-win-tab-glyph'); pin.removeAttribute('data-win-tab-detail-over'); copy.appendChild(pin); return pin;
       }
       if (divider && !copy.contains(divider)) copy.appendChild(divider);
       var a = document.createElement('a'); a.className = 'win-tab' + (state.min[k] ? ' minimized' : '');
@@ -6083,7 +6083,7 @@
     var authored = Array.from((region === dock ? bar : region).children).filter(function (n) { return n.matches('.btn:has(.win-bar-label)'); });
     tabs = authored.concat(tabs);
     if (region !== dock) tabs.sort(function (a, b) { return (parseFloat(getComputedStyle(a).order) || 0) - (parseFloat(getComputedStyle(b).order) || 0); });
-    tabs.forEach(function (t) { t.removeAttribute('data-win-tab-over'); t.removeAttribute('data-win-tab-squeeze'); t.removeAttribute('data-win-tab-glyph'); });
+    tabs.forEach(function (t) { t.removeAttribute('data-win-tab-over'); t.removeAttribute('data-win-tab-squeeze'); t.removeAttribute('data-win-tab-glyph'); t.removeAttribute('data-win-tab-detail-over'); });
     bar.removeAttribute('data-win-actions-folded'); bar.removeAttribute('data-win-pins-collapsed');
     if (more) { more.hidden = true; more.removeAttribute('data-win-tab-glyph'); }
     bar.removeAttribute('data-win-bar-compact');
@@ -6219,6 +6219,15 @@
       if (current) current.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     if (over() && windows) windows.setAttribute('data-win-tab-glyph', '');
+    /* An entry's detail keeps its 7ch floor, so in a narrow entry it would
+       squeeze the title away. Where the title is cut short and has less than
+       that floor itself, the whole detail gives way. Every entry is read
+       before any is written, and the next fit starts with the details back. */
+    tabs.filter(function (t) {
+      var title = t.querySelector(':scope > .win-item-title'), detail = t.querySelector(':scope > .win-item-detail:not([hidden])');
+      return !!(title && detail && !t.hasAttribute('data-win-tab-glyph') && title.scrollWidth > title.clientWidth &&
+        title.clientWidth < parseFloat(getComputedStyle(detail).minWidth));
+    }).forEach(function (t) { t.setAttribute('data-win-tab-detail-over', ''); });
     if (pinButton) { setAttr(pinButton, 'aria-label', text('taskbar-pinned', 'Pinned')); setAttr(pinButton, 'title', text('taskbar-pinned', 'Pinned')); }
     if (windows) { setAttr(windows, 'aria-label', text('taskbar-windows', 'Windows')); setAttr(windows, 'title', text('taskbar-windows', 'Windows')); setText(windows.querySelector('.win-bar-label'), text('taskbar-windows', 'Windows')); }
     if (pinButton) setAttr(pinButton, 'aria-expanded', String(pinButton.hasAttribute('data-menu-for')));
