@@ -1,0 +1,741 @@
+/* Focused regression suite for window title and detail spacing across title
+   bars, collapsed side docks, taskbar entries, stack rows, shared dock tabs
+   and Window menu rows. Measures painted text edges rather than element box
+   edges so empty space inside a growing title is detected directly. */
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const { launch, ROOT, settled, resize } = require('./lib');
+
+let failures = 0;
+function check(name, ok, detail) {
+  console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  ' + (typeof detail === 'string' ? detail : JSON.stringify(detail))));
+  if (!ok) failures++;
+}
+
+function inRange(value, min, max) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
+
+function sha256(buf) {
+  return crypto.createHash('sha256').update(buf).digest('hex').toUpperCase();
+}
+
+function expectedCss() {
+  const min = process.env.PUDL_MIN === '1';
+  const diskPath = path.join(__dirname, '..', 'dist', min ? 'min' : '', 'pudl-windows.css');
+  const diskBytes = fs.readFileSync(diskPath);
+  const servedBytes = min
+    ? Buffer.from(diskBytes.toString('utf8').replace(/url\((["']?)\.\.\//g, 'url($1/dist/'), 'utf8')
+    : diskBytes;
+  return { min, diskHash: sha256(diskBytes), servedHash: sha256(servedBytes) };
+}
+
+async function measureTitlePair(page, winSelector) {
+  return page.evaluate(sel => {
+    const win = document.querySelector(sel);
+    const head = win.querySelector(':scope > .win-head');
+    const title = head.querySelector(':scope > .win-title');
+    const detail = head.querySelector(':scope > .win-title-detail');
+    const statuses = head.querySelector(':scope > .win-statuses');
+    const chrome = head.querySelector(':scope > .win-chrome');
+    const hcs = getComputedStyle(head);
+    const rtl = hcs.direction === 'rtl';
+    const hr = head.getBoundingClientRect();
+    const tr = title.getBoundingClientRect();
+    const cr = chrome.getBoundingClientRect();
+    const sr = statuses && !statuses.hidden ? statuses.getBoundingClientRect() : null;
+
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const textRect = range.getBoundingClientRect();
+
+    let detailTextWidth = 0;
+    let probe7ch = 0;
+    if (detail && !detail.hidden) {
+      const dRange = document.createRange();
+      dRange.selectNodeContents(detail);
+      detailTextWidth = dRange.getBoundingClientRect().width;
+      const dcs = getComputedStyle(detail);
+      const probe = document.createElement('span');
+      probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;display:inline-block;width:7ch;padding:0;border:0;';
+      probe.style.font = dcs.font;
+      document.body.appendChild(probe);
+      probe7ch = probe.getBoundingClientRect().width;
+      probe.remove();
+    }
+
+    const innerStart = rtl
+      ? hr.right - parseFloat(hcs.borderRightWidth) - parseFloat(hcs.paddingRight)
+      : hr.left + parseFloat(hcs.borderLeftWidth) + parseFloat(hcs.paddingLeft);
+    const innerEnd = rtl
+      ? hr.left + parseFloat(hcs.borderLeftWidth) + parseFloat(hcs.paddingLeft)
+      : hr.right - parseFloat(hcs.borderRightWidth) - parseFloat(hcs.paddingRight);
+    const innerWidth = Math.abs(innerEnd - innerStart);
+
+    const dr = detail && !detail.hidden ? detail.getBoundingClientRect() : null;
+    const textToDetail = dr
+      ? (rtl ? textRect.left - dr.right : dr.left - textRect.right)
+      : null;
+    const titleBoxExcess = rtl ? (textRect.left - tr.left) : (tr.right - textRect.right);
+    const chromeEndOffset = rtl ? (cr.left - innerEnd) : (innerEnd - cr.right);
+    const statusesBeforeChrome = sr
+      ? (rtl ? (sr.left - cr.right) : (cr.left - sr.right))
+      : null;
+    const spareStart = dr ? (rtl ? dr.left : dr.right) : (rtl ? tr.left : tr.right);
+    const spareEnd = sr ? (rtl ? sr.right : sr.left) : (rtl ? cr.right : cr.left);
+    const spareMidX = (spareStart + spareEnd) / 2;
+    const spareMidY = (hr.top + hr.bottom) / 2;
+
+    return {
+      dir: hcs.direction,
+      rtl,
+      winWidth: Math.round(win.getBoundingClientRect().width),
+      headWidth: hr.width,
+      innerWidth,
+      headScroll: head.scrollWidth,
+      headClient: head.clientWidth,
+      titleWidth: tr.width,
+      titleTextWidth: textRect.width,
+      titleScroll: title.scrollWidth,
+      titleClient: title.clientWidth,
+      titleFlexGrow: parseFloat(getComputedStyle(title).flexGrow),
+      titleText: title.textContent.trim(),
+      titleBoxExcess,
+      detailShown: !!dr,
+      detailWidth: dr ? dr.width : 0,
+      detailTextWidth,
+      detailMinWidth: detail ? parseFloat(getComputedStyle(detail).minWidth) : 0,
+      probe7ch,
+      detailScroll: detail ? detail.scrollWidth : 0,
+      detailClient: detail ? detail.clientWidth : 0,
+      detailSep: detail ? getComputedStyle(detail, '::before').content : null,
+      textToDetail,
+      chromeEndOffset,
+      statusesHidden: !sr,
+      statusesCompact: !!(statuses && statuses.hasAttribute('data-win-status-compact')),
+      statusesBeforeChrome,
+      spareSpan: Math.abs(spareEnd - spareStart),
+      spareMidX,
+      spareMidY
+    };
+  }, winSelector);
+}
+
+async function measureItemPair(page, itemSelector) {
+  return page.evaluate(sel => {
+    const item = document.querySelector(sel);
+    if (!item) return null;
+    const title = item.querySelector('.win-item-title');
+    const detail = item.querySelector('.win-item-detail');
+    const attention = item.querySelector('.win-item-attention');
+    const state = item.querySelector('.win-item-state');
+    const cs = getComputedStyle(item);
+    const rtl = cs.direction === 'rtl';
+    const ir = item.getBoundingClientRect();
+    const tr = title.getBoundingClientRect();
+    const titleVisible = getComputedStyle(title).display !== 'none' && tr.width > 0;
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const textRect = range.getBoundingClientRect();
+    const dr = detail && !detail.hidden ? detail.getBoundingClientRect() : null;
+    const detailVisible = !!(detail && !detail.hidden && getComputedStyle(detail).display !== 'none' && dr && dr.width > 0);
+    const ar = attention && !attention.hidden ? attention.getBoundingClientRect() : null;
+    const sr = state && state.getClientRects().length ? state.getBoundingClientRect() : null;
+    const detailRange = document.createRange();
+    if (detail) detailRange.selectNodeContents(detail);
+    const detailTextRect = detailVisible ? detailRange.getBoundingClientRect() : null;
+    const paintedTitleEdge = rtl ? Math.max(textRect.left, tr.left) : Math.min(textRect.right, tr.right);
+    const textToDetail = (titleVisible && detailVisible) ? (rtl ? paintedTitleEdge - dr.right : dr.left - paintedTitleEdge) : null;
+    const detailToAttention = (detailVisible && ar) ? (rtl ? dr.left - ar.right : ar.left - dr.right) : null;
+    const detailTextToAttention = (detailTextRect && ar) ? (rtl ? detailTextRect.left - ar.right : ar.left - detailTextRect.right) : null;
+    const attentionToState = (ar && sr) ? (rtl ? ar.left - sr.right : sr.left - ar.right) : null;
+    return {
+      folded: item.hasAttribute('data-dock-label-folded'),
+      itemWidth: ir.width,
+      titleVisible,
+      titleWidth: tr.width,
+      titleTextWidth: textRect.width,
+      detailVisible,
+      detailWidth: dr ? dr.width : 0,
+      detailTextWidth: detailTextRect ? detailTextRect.width : 0,
+      detailSep: detail ? getComputedStyle(detail, '::before').content : null,
+      textToDetail,
+      detailToAttention,
+      detailTextToAttention,
+      attentionToState,
+      attentionRect: ar ? { left: ar.left, right: ar.right, width: ar.width } : null,
+      stateRect: sr ? { left: sr.left, right: sr.right, width: sr.width } : null,
+      ariaLabel: item.getAttribute('aria-label'),
+      titleAttr: item.getAttribute('title')
+    };
+  }, itemSelector);
+}
+
+async function measureVerticalHead(page, winSelector) {
+  return page.evaluate(sel => {
+    const win = document.querySelector(sel);
+    const head = win && win.querySelector(':scope > .win-head');
+    if (!win || !head) return null;
+    const title = head.querySelector(':scope > .win-title');
+    const detail = head.querySelector(':scope > .win-title-detail');
+    const statuses = head.querySelector(':scope > .win-statuses');
+    const chrome = head.querySelector(':scope > .win-chrome');
+    const hcs = getComputedStyle(head);
+    const hr = head.getBoundingClientRect();
+    const tr = title.getBoundingClientRect();
+    const dr = detail && !detail.hidden ? detail.getBoundingClientRect() : null;
+    const sr = statuses && !statuses.hidden && getComputedStyle(statuses).display !== 'none' && statuses.getBoundingClientRect().height > 0
+      ? statuses.getBoundingClientRect() : null;
+    const cr = chrome.getBoundingClientRect();
+
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const textRect = range.getBoundingClientRect();
+    let detailTextRect = null;
+    let probe7ch = 0;
+    let detailMinInline = 0;
+    if (dr) {
+      const dRange = document.createRange();
+      dRange.selectNodeContents(detail);
+      detailTextRect = dRange.getBoundingClientRect();
+      const dcs = getComputedStyle(detail);
+      detailMinInline = parseFloat(dcs.minInlineSize) || 0;
+      const probe = document.createElement('span');
+      probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;display:inline-block;writing-mode:vertical-rl;inline-size:7ch;padding:0;border:0;';
+      probe.style.font = dcs.font;
+      document.body.appendChild(probe);
+      probe7ch = probe.getBoundingClientRect().height;
+      probe.remove();
+    }
+
+    const innerStart = hr.top + parseFloat(hcs.borderTopWidth) + parseFloat(hcs.paddingTop);
+    const innerEnd = hr.bottom - parseFloat(hcs.borderBottomWidth) - parseFloat(hcs.paddingBottom);
+    const innerInline = innerEnd - innerStart;
+
+    const buttons = [...chrome.querySelectorAll('.win-btn')]
+      .filter(b => getComputedStyle(b).display !== 'none')
+      .map(b => {
+        const r = b.getBoundingClientRect();
+        return { action: b.getAttribute('data-win-action'), top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height };
+      })
+      .sort((a, b) => a.top - b.top);
+    let buttonsNonOverlapping = buttons.length >= 2;
+    for (let i = 1; i < buttons.length; i++) {
+      if (buttons[i - 1].bottom > buttons[i].top + 1) buttonsNonOverlapping = false;
+    }
+    const buttonsInsideHead = buttons.every(b =>
+      b.top >= hr.top - 1 && b.bottom <= hr.bottom + 1 &&
+      b.left >= hr.left - 1 && b.right <= hr.right + 1
+    );
+
+    const textToDetail = dr ? (dr.top - textRect.bottom) : null;
+    const titleBoxExcess = tr.bottom - textRect.bottom;
+    const chromeEndOffset = innerEnd - cr.bottom;
+    const detailBeforeTrailing = dr ? ((sr ? sr.top : cr.top) - dr.bottom) : null;
+    const statusesBeforeChrome = sr ? (cr.top - sr.bottom) : null;
+    const detailInsideCross = !!dr && dr.left >= hr.left - 1 && dr.right <= hr.right + 1 && dr.width <= hr.width + 1;
+    const detailInsideInline = !!dr && dr.top >= hr.top - 1 && dr.bottom <= hr.bottom + 1;
+
+    return {
+      edge: win.getAttribute('data-win-edge'),
+      collapsed: win.classList.contains('win-collapsed'),
+      shared: win.hasAttribute('data-win-dock-shared'),
+      winHidden: win.hidden,
+      writingMode: hcs.writingMode,
+      headWidth: hr.width,
+      headHeight: hr.height,
+      innerInline,
+      headScrollHeight: head.scrollHeight,
+      headClientHeight: head.clientHeight,
+      headScrollWidth: head.scrollWidth,
+      headClientWidth: head.clientWidth,
+      titleInline: tr.height,
+      titleTextInline: textRect.height,
+      titleScrollInline: title.scrollHeight,
+      titleClientInline: title.clientHeight,
+      titleBoxExcess,
+      detailShown: !!dr,
+      detailInline: dr ? dr.height : 0,
+      detailBlock: dr ? dr.width : 0,
+      detailTextInline: detailTextRect ? detailTextRect.height : 0,
+      detailScrollInline: detail ? detail.scrollHeight : 0,
+      detailClientInline: detail ? detail.clientHeight : 0,
+      detailMinInline,
+      probe7ch,
+      detailSep: detail ? getComputedStyle(detail, '::before').content : null,
+      detailLeft: dr ? dr.left : null,
+      detailRight: dr ? dr.right : null,
+      headLeft: hr.left,
+      headRight: hr.right,
+      detailInsideCross,
+      detailInsideInline,
+      detailInsideStrip: detailInsideCross && detailInsideInline,
+      textToDetail,
+      detailBeforeTrailing,
+      statusesShown: !!sr,
+      statusesBeforeChrome,
+      chromeEndOffset,
+      buttonCount: buttons.length,
+      buttonsNonOverlapping,
+      buttonsInsideHead
+    };
+  }, winSelector);
+}
+
+(async () => {
+  const browser = await launch();
+  const errors = [];
+  let loadedCssHash = '';
+
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 800 } });
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errors.push(e.message));
+    p.on('response', async res => {
+      try {
+        const u = new URL(res.url());
+        if (u.pathname === '/dist/pudl-windows.css' && res.status() === 200 && !loadedCssHash) {
+          loadedCssHash = sha256(await res.body());
+        }
+      } catch (_) {}
+    });
+
+    await p.goto(ROOT + '/tests/fixtures/window-title-detail-spacing.html');
+    await p.waitForFunction(() => window.pudlWindows && document.querySelector('[data-win="feed"] .win-title-detail') && document.querySelector('[data-menubar].menubar-ready'));
+    await settled(p);
+
+    /* 1. 620px window ("Fixture Channel" + "Feed") and 960px wider window in LTR and RTL. */
+    for (const dir of ['ltr', 'rtl']) {
+      await p.evaluate(d => {
+        document.documentElement.dir = d;
+        const w = document.querySelector('[data-win="feed"]');
+        w.style.setProperty('--win-w', '0.62');
+      }, dir);
+      await settled(p);
+
+      const m620 = await measureTitlePair(p, '[data-win="feed"]');
+      console.log(`INFO title-620-${dir} winW=${m620.winWidth} textToDetail=${m620.textToDetail.toFixed(1)} titleBoxExcess=${m620.titleBoxExcess.toFixed(1)} detailW=${m620.detailWidth.toFixed(1)} chromeEnd=${m620.chromeEndOffset.toFixed(1)} statusToChrome=${m620.statusesBeforeChrome.toFixed(1)}`);
+      check(`620px ${dir.toUpperCase()} keeps painted title text close to detail separator and trailing controls aligned`,
+        m620.winWidth === 620 && m620.detailShown &&
+        m620.titleTextWidth > 10 && m620.detailTextWidth > 10 &&
+        typeof m620.detailSep === 'string' && m620.detailSep.includes('\u00b7') &&
+        inRange(m620.textToDetail, 0, 12) &&
+        inRange(m620.titleBoxExcess, -1, 4) &&
+        inRange(Math.abs(m620.chromeEndOffset), 0, 2) &&
+        inRange(m620.statusesBeforeChrome, 6, 14) &&
+        m620.titleText === 'Fixture Channel' &&
+        m620.headScroll <= m620.headClient + 1, m620);
+
+      /* Status hidden (data-win-state-title="none" + host status hidden) keeps chrome pinned at trailing edge. */
+      await p.evaluate(() => {
+        const w = document.querySelector('[data-win="feed"]');
+        w.setAttribute('data-win-state-title', 'none');
+        document.getElementById('feed-host-status').hidden = true;
+      });
+      await settled(p);
+      const m620NoStatus = await measureTitlePair(p, '[data-win="feed"]');
+      check(`620px ${dir.toUpperCase()} with hidden .win-statuses keeps .win-chrome aligned at trailing edge`,
+        m620NoStatus.statusesHidden &&
+        m620NoStatus.titleTextWidth > 10 && m620NoStatus.detailTextWidth > 10 &&
+        inRange(m620NoStatus.textToDetail, 0, 12) &&
+        inRange(Math.abs(m620NoStatus.chromeEndOffset), 0, 2), m620NoStatus);
+
+      await p.evaluate(() => {
+        const w = document.querySelector('[data-win="feed"]');
+        w.removeAttribute('data-win-state-title');
+        document.getElementById('feed-host-status').hidden = false;
+        w.style.setProperty('--win-w', '0.96');
+      });
+      await settled(p);
+
+      const m960 = await measureTitlePair(p, '[data-win="feed"]');
+      console.log(`INFO title-960-${dir} winW=${m960.winWidth} textToDetail=${m960.textToDetail.toFixed(1)} titleBoxExcess=${m960.titleBoxExcess.toFixed(1)} detailW=${m960.detailWidth.toFixed(1)} chromeEnd=${m960.chromeEndOffset.toFixed(1)}`);
+      check(`960px wider ${dir.toUpperCase()} keeps painted title text close to detail separator and trailing controls aligned`,
+        m960.winWidth === 960 && m960.detailShown &&
+        m960.titleTextWidth > 10 && m960.detailTextWidth > 10 &&
+        typeof m960.detailSep === 'string' && m960.detailSep.includes('\u00b7') &&
+        inRange(m960.textToDetail, 0, 12) &&
+        inRange(m960.titleBoxExcess, -1, 4) &&
+        inRange(Math.abs(m960.chromeEndOffset), 0, 2) &&
+        inRange(m960.statusesBeforeChrome, 6, 14), m960);
+    }
+
+    /* Reset to LTR and 620px. */
+    await p.evaluate(() => {
+      document.documentElement.dir = 'ltr';
+      document.querySelector('[data-win="feed"]').style.setProperty('--win-w', '0.62');
+    });
+    await settled(p);
+
+    /* 2. Dragging from the spare trailing title bar area moves the window. */
+    const preDrag = await measureTitlePair(p, '[data-win="feed"]');
+    const spareHit = await p.evaluate(([x, y]) => {
+      const el = document.elementFromPoint(x, y);
+      return el ? { tag: el.tagName.toLowerCase(), isHead: el.classList.contains('win-head') } : null;
+    }, [preDrag.spareMidX, preDrag.spareMidY]);
+    const beforeRect = await p.locator('[data-win="feed"]').boundingBox();
+    await p.mouse.move(preDrag.spareMidX, preDrag.spareMidY);
+    await p.mouse.down();
+    await p.mouse.move(preDrag.spareMidX + 60, preDrag.spareMidY + 40, { steps: 4 });
+    await p.mouse.up();
+    await settled(p);
+    const afterRect = await p.locator('[data-win="feed"]').boundingBox();
+    check('dragging from the spare title bar area after the detail moves the window',
+      inRange(preDrag.spareSpan, 10, 600) && spareHit && spareHit.isHead &&
+      Math.abs((afterRect.x - beforeRect.x) - 60) <= 4 &&
+      Math.abs((afterRect.y - beforeRect.y) - 40) <= 4,
+      { spareSpan: preDrag.spareSpan, spareHit, dx: afterRect.x - beforeRect.x, dy: afterRect.y - beforeRect.y });
+
+    /* Move back to original spot for naming and truncation checks. */
+    await p.evaluate(() => {
+      const w = document.querySelector('[data-win="feed"]');
+      w.style.setProperty('--win-x', '0.02');
+      w.style.setProperty('--win-y', '0.04');
+      w.style.setProperty('--win-w', '0.62');
+    });
+    await settled(p);
+
+    /* 3. Heading accessible name excludes detail while Window menu row displays full title and detail. */
+    await p.locator('[data-menubar] .menubar-title', { hasText: 'Window' }).click();
+    await p.waitForSelector('.menubar-panel:popover-open');
+    await settled(p);
+    const naming = await p.evaluate(() => {
+      const title = document.querySelector('[data-win="feed"] .win-title');
+      const win = document.querySelector('[data-win="feed"]');
+      const rows = [...document.querySelectorAll('.menubar-panel:popover-open .menu-action')].map(r => r.textContent.replace(/\s+/g, ' ').trim());
+      return {
+        detailOf: pudlWindows.detailOf('feed'),
+        headingText: title.textContent.trim(),
+        headingAria: title.getAttribute('aria-label'),
+        winLabelledBy: win.getAttribute('aria-labelledby'),
+        titleId: title.id,
+        windowMenuRows: rows
+      };
+    });
+    await p.keyboard.press('Escape');
+    await settled(p);
+    check('detail does not join heading name while Window menu retains full title and detail text',
+      naming.detailOf === 'Feed' &&
+      naming.headingText === 'Fixture Channel' && !naming.headingAria &&
+      naming.winLabelledBy === naming.titleId &&
+      naming.windowMenuRows.some(r => r.includes('Fixture Channel \u00b7 Feed')),
+      naming);
+
+    /* 4. Truncation combinations:
+       4A. Long title + short detail (narrow 440px).
+       4B. Short title + long detail (wide 620px: detail reaches 40% cap within rounding, title intact).
+       4C. Narrow window with both long (400px: detail matches independent 7ch probe floor, title keeps majority). */
+    await p.evaluate(() => {
+      const w = document.querySelector('[data-win="feed"]');
+      w.style.setProperty('--win-w', '0.44');
+      pudlWindows.retitle('feed', 'Report 12 Summary: Quarterly Sales by Every Region', 'Feed');
+    });
+    await settled(p);
+    const longShort = await measureTitlePair(p, '[data-win="feed"]');
+    check('long title with short detail truncates title without pushing title off bar and keeps chrome aligned',
+      longShort.titleTextWidth > 10 && longShort.detailTextWidth > 10 &&
+      longShort.titleScroll > longShort.titleClient &&
+      longShort.titleWidth > longShort.detailWidth &&
+      longShort.titleWidth >= 100 &&
+      longShort.headScroll <= longShort.headClient + 1 &&
+      inRange(Math.abs(longShort.chromeEndOffset), 0, 2), longShort);
+
+    await p.evaluate(() => {
+      const w = document.querySelector('[data-win="feed"]');
+      w.style.setProperty('--win-w', '0.62');
+      pudlWindows.retitle('feed', 'Fixture Channel', 'Very Long Workspace Detail Description That Exceeds Forty Percent');
+    });
+    await settled(p);
+    const shortLong = await measureTitlePair(p, '[data-win="feed"]');
+    const capTarget = shortLong.innerWidth * 0.40;
+    check('short title with long detail reaches 40% cap within rounding, keeps title intact, keeps separator adjacent and keeps chrome aligned',
+      shortLong.titleTextWidth > 10 && shortLong.detailTextWidth > 10 &&
+      shortLong.titleScroll <= shortLong.titleClient + 1 &&
+      inRange(shortLong.textToDetail, 0, 12) &&
+      Math.abs(shortLong.detailWidth - capTarget) <= 3 &&
+      shortLong.detailScroll > shortLong.detailClient &&
+      inRange(Math.abs(shortLong.chromeEndOffset), 0, 2),
+      { capTarget, detailWidth: shortLong.detailWidth, textToDetail: shortLong.textToDetail, chromeEndOffset: shortLong.chromeEndOffset });
+
+    await p.evaluate(() => {
+      const w = document.querySelector('[data-win="feed"]');
+      w.style.setProperty('--win-w', '0.40');
+      pudlWindows.retitle('feed', 'Report 12 Summary: Quarterly Sales by Every Region', 'Very Long Workspace Detail Description');
+    });
+    await settled(p);
+    const bothLong = await measureTitlePair(p, '[data-win="feed"]');
+    check('narrow window with both long honors independent 7ch detail floor, title priority and aligned chrome',
+      bothLong.titleTextWidth > 10 && bothLong.detailTextWidth > 10 &&
+      bothLong.probe7ch > 30 &&
+      Math.abs(bothLong.detailMinWidth - bothLong.probe7ch) <= 1.5 &&
+      bothLong.detailWidth >= bothLong.probe7ch - 1 &&
+      bothLong.titleWidth > bothLong.detailWidth &&
+      bothLong.headScroll <= bothLong.headClient + 1 &&
+      inRange(Math.abs(bothLong.chromeEndOffset), 0, 2), bothLong);
+
+    /* Restore feed title/detail. */
+    await p.evaluate(() => {
+      const w = document.querySelector('[data-win="feed"]');
+      w.style.setProperty('--win-w', '0.62');
+      pudlWindows.retitle('feed', 'Fixture Channel', 'Feed');
+    });
+    await settled(p);
+
+    /* 5. No-detail control, retitle add/clear detail, and custom separator. */
+    const plainBefore = await measureTitlePair(p, '[data-win="plain"]');
+    check('window without detail keeps existing growing title and aligned chrome',
+      !plainBefore.detailShown && plainBefore.titleTextWidth > 10 &&
+      plainBefore.titleFlexGrow === 1 &&
+      inRange(Math.abs(plainBefore.chromeEndOffset), 0, 2), plainBefore);
+
+    await p.evaluate(() => {
+      document.getElementById('layer').setAttribute('data-win-text-title-sep', ' / ');
+      pudlWindows.retitle('plain', 'Plain Window', 'Notes');
+    });
+    await settled(p);
+    const plainAdded = await measureTitlePair(p, '[data-win="plain"]');
+    check('adding detail via retitle honors custom separator with tight spacing and aligned chrome',
+      plainAdded.detailShown && plainAdded.titleTextWidth > 10 && plainAdded.detailTextWidth > 10 &&
+      plainAdded.detailSep === '" / "' &&
+      inRange(plainAdded.textToDetail, 0, 12) &&
+      inRange(Math.abs(plainAdded.chromeEndOffset), 0, 2), plainAdded);
+
+    await p.evaluate(() => {
+      document.getElementById('layer').removeAttribute('data-win-text-title-sep');
+      pudlWindows.retitle('plain', 'Plain Window', '');
+    });
+    await settled(p);
+    const plainCleared = await measureTitlePair(p, '[data-win="plain"]');
+    check('clearing detail via retitle restores no-detail title growth and aligned chrome',
+      !plainCleared.detailShown && plainCleared.titleTextWidth > 10 &&
+      plainCleared.titleFlexGrow === 1 &&
+      inRange(Math.abs(plainCleared.chromeEndOffset), 0, 2), plainCleared);
+
+    /* 6. Item surfaces: taskbar tab, wide stack popover row, shared dock tab and icon-only rail tooltip. */
+    /* 6A. Taskbar tab (normal width, <=560px, and forced min-width: 220px spare-space check). */
+    const soloWide = await measureItemPair(p, '#dock [data-win-tab="solo"]');
+    console.log(`INFO tab-solo-normal itemW=${soloWide.itemWidth.toFixed(1)} textToDetail=${soloWide.textToDetail.toFixed(1)} detailW=${soloWide.detailWidth.toFixed(1)} detailToAttention=${soloWide.detailToAttention.toFixed(1)} detailTextToAttention=${soloWide.detailTextToAttention.toFixed(1)} attentionToState=${soloWide.attentionToState.toFixed(1)}`);
+    check('taskbar tab keeps detail beside title, badge beside detail and compact state after badge without overlap',
+      !!soloWide && soloWide.titleVisible && soloWide.detailVisible &&
+      soloWide.titleTextWidth > 10 && soloWide.detailTextWidth > 10 &&
+      typeof soloWide.detailSep === 'string' && soloWide.detailSep.includes('\u00b7') &&
+      inRange(soloWide.textToDetail, 0, 12) &&
+      inRange(soloWide.detailToAttention, 0, 10) &&
+      inRange(soloWide.detailTextToAttention, 0, 28) &&
+      inRange(soloWide.attentionToState, 0, 12) &&
+      /Solo/.test(soloWide.ariaLabel) && /Feed/.test(soloWide.ariaLabel), soloWide);
+
+    await resize(p, { width: 520, height: 800 });
+    const soloNarrow = await measureItemPair(p, '#dock [data-win-tab="solo"]');
+    console.log(`INFO tab-solo-520 itemW=${soloNarrow.itemWidth.toFixed(1)} textToDetail=${soloNarrow.textToDetail.toFixed(1)} detailW=${soloNarrow.detailWidth.toFixed(1)} detailToAttention=${soloNarrow.detailToAttention.toFixed(1)} attentionToState=${soloNarrow.attentionToState.toFixed(1)}`);
+    check('narrow viewport taskbar tab (<=560px) keeps detail, badge and compact state tight without overlap',
+      !!soloNarrow && soloNarrow.titleVisible && soloNarrow.detailVisible &&
+      soloNarrow.titleTextWidth > 10 && soloNarrow.detailTextWidth > 10 &&
+      inRange(soloNarrow.textToDetail, 0, 12) &&
+      inRange(soloNarrow.detailToAttention, 0, 10) &&
+      inRange(soloNarrow.attentionToState, 0, 12), soloNarrow);
+
+    await resize(p, { width: 1000, height: 800 });
+    await p.evaluate(() => { document.querySelector('#dock [data-win-tab="solo"]').style.minWidth = '220px'; });
+    await settled(p);
+    const soloMinWide = await measureItemPair(p, '#dock [data-win-tab="solo"]');
+    console.log(`INFO tab-solo-min220 itemW=${soloMinWide.itemWidth.toFixed(1)} textToDetail=${soloMinWide.textToDetail.toFixed(1)} detailW=${soloMinWide.detailWidth.toFixed(1)} detailToAttention=${soloMinWide.detailToAttention.toFixed(1)} detailTextToAttention=${soloMinWide.detailTextToAttention.toFixed(1)} attentionToState=${soloMinWide.attentionToState.toFixed(1)} stateL=${soloMinWide.stateRect ? soloMinWide.stateRect.left.toFixed(1) : 'none'}`);
+    check('minimum-width taskbar tab with spare space keeps detail beside title and badge/state grouped tightly beside detail',
+      !!soloMinWide && soloMinWide.titleVisible && soloMinWide.detailVisible &&
+      soloMinWide.titleTextWidth > 10 && soloMinWide.detailTextWidth > 10 &&
+      inRange(soloMinWide.textToDetail, 0, 12) &&
+      inRange(soloMinWide.detailToAttention, 0, 10) &&
+      inRange(soloMinWide.detailTextToAttention, 0, 28) &&
+      inRange(soloMinWide.attentionToState, 0, 12), soloMinWide);
+    await p.evaluate(() => { document.querySelector('#dock [data-win-tab="solo"]').style.minWidth = ''; });
+    await settled(p);
+
+    /* 6B. Wide stack popover row: short "Fixture Channel" + "Feed" stays tight with badge, while state & Close keep columns. */
+    await p.locator('#dock [data-win-stack="feeds"]').click();
+    await p.waitForSelector('.win-stack-panel:popover-open');
+    await settled(p);
+    const stackRow = await p.evaluate(() => {
+      const row = document.querySelector('.win-stack-panel [data-stack-row="feed"]');
+      const longRow = document.querySelector('.win-stack-panel [data-stack-row="feedlong"]');
+      if (!row || !longRow) return null;
+      const link = row.firstChild, close = row.lastChild;
+      const longClose = longRow.lastChild;
+      const title = link.querySelector('.win-item-title');
+      const detail = link.querySelector('.win-item-detail');
+      const attention = link.querySelector('.win-item-attention');
+      const state = link.querySelector('.win-item-state');
+      const longState = longRow.firstChild.querySelector('.win-item-state');
+      const range = document.createRange();
+      range.selectNodeContents(title);
+      const textRect = range.getBoundingClientRect();
+      const dRange = document.createRange();
+      dRange.selectNodeContents(detail);
+      const dTextRect = dRange.getBoundingClientRect();
+      const dr = detail.getBoundingClientRect();
+      const ar = attention.getBoundingClientRect();
+      const sr = state.getBoundingClientRect();
+      const lsr = longState.getBoundingClientRect();
+      const cr = close.getBoundingClientRect();
+      const lcr = longClose.getBoundingClientRect();
+      return {
+        panelWidth: document.querySelector('.win-stack-panel').getBoundingClientRect().width,
+        titleTextWidth: textRect.width,
+        detailTextWidth: dTextRect.width,
+        detailSep: getComputedStyle(detail, '::before').content,
+        textToDetail: dr.left - textRect.right,
+        detailW: dr.width,
+        detailToAttention: ar.left - dr.right,
+        detailTextToAttention: ar.left - dTextRect.right,
+        attentionToState: sr.left - ar.right,
+        stateLeft: sr.left,
+        closeLeft: cr.left,
+        stateAligned: Math.abs(sr.left - lsr.left) <= 1 && Math.abs(sr.right - lsr.right) <= 1,
+        closeAligned: Math.abs(cr.left - lcr.left) <= 1 && Math.abs(cr.right - lcr.right) <= 1,
+        stateBeforeClose: sr.right <= cr.left + 1
+      };
+    });
+    console.log(`INFO stack-row panelW=${stackRow.panelWidth.toFixed(1)} textToDetail=${stackRow.textToDetail.toFixed(1)} detailW=${stackRow.detailW.toFixed(1)} detailToAttention=${stackRow.detailToAttention.toFixed(1)} detailTextToAttention=${stackRow.detailTextToAttention.toFixed(1)} attentionToState=${stackRow.attentionToState.toFixed(1)} stateL=${stackRow.stateLeft.toFixed(1)} closeL=${stackRow.closeLeft.toFixed(1)}`);
+    check('wide stack popover row keeps short title, detail and attention badge together while state and Close retain columns',
+      !!stackRow && stackRow.panelWidth > 300 &&
+      stackRow.titleTextWidth > 10 && stackRow.detailTextWidth > 10 &&
+      typeof stackRow.detailSep === 'string' && stackRow.detailSep.includes('\u00b7') &&
+      inRange(stackRow.textToDetail, 0, 14) &&
+      inRange(stackRow.detailToAttention, 0, 14) &&
+      inRange(stackRow.detailTextToAttention, 0, 32) &&
+      stackRow.stateAligned && stackRow.closeAligned && stackRow.stateBeforeClose, stackRow);
+    await p.keyboard.press('Escape');
+    await settled(p);
+
+    /* 6C. Shared dock tab (unfolded in full-width top dock, labels really visible) and left icon-only rail tooltip retention. */
+    await p.evaluate(() => {
+      pudlWindows.dock('feed', 'top');
+    });
+    await settled(p);
+    const dockTab = await measureItemPair(p, '.win-dock-group[data-dock-edge="top"] [role="tab"][data-dock-key="feed"]');
+    console.log(`INFO dock-tab folded=${dockTab.folded} titleVis=${dockTab.titleVisible} detailVis=${dockTab.detailVisible} textToDetail=${dockTab.textToDetail} detailToAttention=${dockTab.detailToAttention} attentionToState=${dockTab.attentionToState}`);
+    check('shared dock tab renders visible title and detail together with badge and state adjacent',
+      !!dockTab && !dockTab.folded && dockTab.titleVisible && dockTab.detailVisible &&
+      dockTab.titleTextWidth > 10 && dockTab.detailTextWidth > 10 &&
+      inRange(dockTab.textToDetail, 0, 12) &&
+      inRange(dockTab.detailToAttention, 0, 12) &&
+      inRange(dockTab.attentionToState, 0, 12), dockTab);
+
+    /* Dock to left side and collapse to icon-only rail (auto -> open -> rail via toggle button). */
+    await p.evaluate(() => {
+      pudlWindows.dock('feed', 'left');
+    });
+    await settled(p);
+    const toggle = p.locator('.win-dock-group[data-dock-edge="left"] .win-dock-toggle');
+    for (let i = 0; i < 2; i++) {
+      const isRailNow = await p.evaluate(() => document.querySelector('.win-dock-group[data-dock-edge="left"]').hasAttribute('data-dock-rail'));
+      if (isRailNow) break;
+      await toggle.click();
+      await settled(p);
+    }
+    const railTab = await p.evaluate(() => {
+      const grp = document.querySelector('.win-dock-group[data-dock-edge="left"]');
+      const tab = grp && grp.querySelector('[role="tab"][data-dock-key="feed"]');
+      if (!tab) return null;
+      return {
+        isRail: grp.hasAttribute('data-dock-rail'),
+        titleHidden: getComputedStyle(tab.querySelector('.win-item-title')).display === 'none',
+        detailHidden: getComputedStyle(tab.querySelector('.win-item-detail')).display === 'none',
+        tooltip: tab.getAttribute('title') || tab.getAttribute('data-tooltip') || '',
+        ariaLabel: tab.getAttribute('aria-label') || ''
+      };
+    });
+    check('collapsed icon-only dock rail hides inline labels and retains full title and detail in tooltip',
+      !!railTab && railTab.isRail && railTab.titleHidden && railTab.detailHidden &&
+      railTab.tooltip.includes('Fixture Channel') && railTab.tooltip.includes('Feed') &&
+      railTab.ariaLabel.includes('Fixture Channel') && railTab.ariaLabel.includes('Feed'), railTab);
+
+    /* 6D. Collapsed single side docks (left and right) with visible vertical-rl headers,
+       checking cross-axis containment, 40% inline cap and independent 7ch inline floor. */
+    await p.goto(ROOT + '/tests/fixtures/window-title-detail-spacing.html?dock=single');
+    await p.waitForFunction(() => window.pudlWindows && document.querySelector('[data-win="feed"] .win-title-detail') && document.querySelector('[data-win="solo"] .win-title-detail'));
+    await settled(p);
+    await p.evaluate(() => {
+      pudlWindows.dock('feed', 'left');
+      pudlWindows.minimize('feed');
+      pudlWindows.dock('solo', 'right');
+      pudlWindows.minimize('solo');
+    });
+    await settled(p);
+
+    for (const [edge, winKey] of [['left', 'feed'], ['right', 'solo']]) {
+      const vd = await measureVerticalHead(p, `[data-win="${winKey}"]`);
+      const cap40 = vd.innerInline * 0.40;
+      console.log(`INFO vertical-dock-${edge} head=${vd.headWidth.toFixed(1)}x${vd.headHeight.toFixed(1)} writingMode=${vd.writingMode} textToDetail=${vd.textToDetail.toFixed(1)} titleBoxExcess=${vd.titleBoxExcess.toFixed(1)} detailInline=${vd.detailInline.toFixed(1)}/${cap40.toFixed(1)} detailBlock=${vd.detailBlock.toFixed(1)} detailBeforeTrailing=${vd.detailBeforeTrailing.toFixed(1)} chromeEnd=${vd.chromeEndOffset.toFixed(1)} statusToChrome=${vd.statusesBeforeChrome !== null ? vd.statusesBeforeChrome.toFixed(1) : 'none'} btns=${vd.buttonCount} headScrollW=${vd.headScrollWidth}/${vd.headClientWidth} headScrollH=${vd.headScrollHeight}/${vd.headClientHeight}`);
+      check(`collapsed single ${edge} side dock keeps vertical-rl title/detail tight, within strip cross bounds and 40% inline cap with trailing buttons aligned`,
+        !!vd && vd.edge === edge && vd.collapsed && !vd.shared && !vd.winHidden &&
+        vd.writingMode === 'vertical-rl' && vd.headHeight > 300 &&
+        vd.detailShown && vd.titleTextInline > 10 && vd.detailTextInline > 10 &&
+        typeof vd.detailSep === 'string' && vd.detailSep.includes('\u00b7') &&
+        inRange(vd.textToDetail, 0, 12) &&
+        inRange(vd.titleBoxExcess, -1, 4) &&
+        vd.detailInsideStrip &&
+        vd.detailInline <= cap40 + 3 &&
+        inRange(vd.detailBeforeTrailing, 0, 1000) &&
+        (vd.statusesBeforeChrome === null || inRange(vd.statusesBeforeChrome, 4, 14)) &&
+        inRange(Math.abs(vd.chromeEndOffset), 0, 2) &&
+        vd.buttonsNonOverlapping && vd.buttonsInsideHead &&
+        vd.headScrollWidth <= vd.headClientWidth + 1 &&
+        vd.headScrollHeight <= vd.headClientHeight + 1, vd);
+    }
+
+    /* Vertical 40% inline cap under long detail (left collapsed dock). */
+    await p.evaluate(() => {
+      pudlWindows.retitle('feed', 'Fixture Channel', 'Very Long Workspace Detail Description That Exceeds Forty Percent Of The Vertical Strip');
+    });
+    await settled(p);
+    const vCap = await measureVerticalHead(p, '[data-win="feed"]');
+    const vCapTarget = vCap.innerInline * 0.40;
+    console.log(`INFO vertical-dock-cap40 innerInline=${vCap.innerInline.toFixed(1)} detailInline=${vCap.detailInline.toFixed(1)} cap40=${vCapTarget.toFixed(1)} detailBlock=${vCap.detailBlock.toFixed(1)} textToDetail=${vCap.textToDetail.toFixed(1)} chromeEnd=${vCap.chromeEndOffset.toFixed(1)} headScrollW=${vCap.headScrollWidth}/${vCap.headClientWidth}`);
+    check('collapsed single side dock with long detail reaches 40% inline cap within rounding, stays inside strip and keeps trailing buttons aligned',
+      !!vCap && vCap.writingMode === 'vertical-rl' &&
+      vCap.titleTextInline > 10 && vCap.detailTextInline > 10 &&
+      vCap.titleScrollInline <= vCap.titleClientInline + 1 &&
+      inRange(vCap.textToDetail, 0, 12) &&
+      Math.abs(vCap.detailInline - vCapTarget) <= 3 &&
+      vCap.detailScrollInline > vCap.detailClientInline &&
+      vCap.detailInsideStrip &&
+      vCap.headScrollWidth <= vCap.headClientWidth + 1 &&
+      vCap.headScrollHeight <= vCap.headClientHeight + 1 &&
+      inRange(Math.abs(vCap.chromeEndOffset), 0, 2) &&
+      vCap.buttonsNonOverlapping && vCap.buttonsInsideHead,
+      { vCapTarget, vCap });
+
+    /* Vertical 7ch inline floor under tight strip height with both title and detail long. */
+    await resize(p, { width: 1000, height: 370 });
+    await p.evaluate(() => {
+      pudlWindows.retitle('feed', 'Report 12 Summary: Quarterly Sales by Every Region', 'Very Long Workspace Detail Description');
+    });
+    await settled(p);
+    const vFloor = await measureVerticalHead(p, '[data-win="feed"]');
+    console.log(`INFO vertical-dock-floor7ch head=${vFloor.headWidth.toFixed(1)}x${vFloor.headHeight.toFixed(1)} titleInline=${vFloor.titleInline.toFixed(1)} detailInline=${vFloor.detailInline.toFixed(1)} detailMinInline=${vFloor.detailMinInline.toFixed(1)} probe7ch=${vFloor.probe7ch.toFixed(1)} detailBlock=${vFloor.detailBlock.toFixed(1)} chromeEnd=${vFloor.chromeEndOffset.toFixed(1)} headScrollW=${vFloor.headScrollWidth}/${vFloor.headClientWidth} headScrollH=${vFloor.headScrollHeight}/${vFloor.headClientHeight}`);
+    check('tight collapsed single side dock with both long honors independent 7ch inline floor, stays inside strip and keeps trailing buttons aligned',
+      !!vFloor && vFloor.writingMode === 'vertical-rl' &&
+      vFloor.titleTextInline > 10 && vFloor.detailTextInline > 10 &&
+      vFloor.probe7ch > 30 &&
+      Math.abs(vFloor.detailMinInline - vFloor.probe7ch) <= 1.5 &&
+      vFloor.detailInline >= vFloor.probe7ch - 1 &&
+      vFloor.titleInline > vFloor.detailInline &&
+      vFloor.detailInsideStrip &&
+      vFloor.headScrollWidth <= vFloor.headClientWidth + 1 &&
+      vFloor.headScrollHeight <= vFloor.headClientHeight + 1 &&
+      inRange(Math.abs(vFloor.chromeEndOffset), 0, 2) &&
+      vFloor.buttonsNonOverlapping && vFloor.buttonsInsideHead, vFloor);
+
+    const exp = expectedCss();
+    console.log(`INFO assets mode=${exp.min ? 'min' : 'readable'} cssDisk=${exp.diskHash.slice(0, 8)} cssServed=${loadedCssHash.slice(0, 8)}`);
+    check('loaded expected distribution pudl-windows.css asset', loadedCssHash === exp.servedHash, { exp, loadedCssHash });
+    check('no page errors', errors.length === 0, errors);
+
+    await ctx.close();
+  } finally {
+    await browser.close();
+  }
+  console.log(failures ? failures + ' check(s) failed' : 'all checks passed');
+  process.exit(failures ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

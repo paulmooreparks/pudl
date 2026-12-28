@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Window title and detail spacing</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script src="/dist/pudl-theme.js"></script>
+<link rel="stylesheet" href="/dist/pudl.css">
+<link rel="stylesheet" href="/dist/pudl-windows.css">
+<script src="/dist/pudl-skins.js"></script>
+<style>
+  html, body { height: 100%; margin: 0; }
+  .win-host { display: flex; flex-direction: column; height: 100%; }
+  .win-layer { flex: 1; min-height: 0; position: relative; }
+</style>
+</head>
+<body>
+<div class="win-host">
+  <header class="topbar">
+    <nav class="menubar" data-menubar aria-label="Workspace">
+      <ul data-menubar-source hidden>
+        <li>Workspace<ul><li><a href="#home">Home</a></li></ul></li>
+        <li data-menubar-if="windows" data-menubar-windows>Window<ul></ul></li>
+      </ul>
+    </nav>
+  </header>
+  <div class="win-layer" id="layer" data-win-layer data-win-default="feed,feedlong,plain,solo" data-win-menu data-win-taskbar-stacks="always" data-win-dock-tabs="all">
+    <section class="win active" data-win="feed" data-win-detail="Feed" data-win-glyph="document" data-win-group="feeds" data-win-group-label="Channels" data-win-state="working" data-win-state-label="Syncing" data-win-attention="2" style="--win-x: 0.02; --win-y: 0.04; --win-w: 0.62; --win-h: 0.45; --win-dock-size: 0.42;">
+      <header class="win-head">
+        <h2 class="win-title">Fixture Channel</h2>
+        <div class="win-statuses"><span class="win-status" id="feed-host-status">Live</span></div>
+        <nav class="win-chrome" aria-label="Window controls">
+          <button class="win-btn" type="button" data-win-action="minimize" aria-label="Minimize"></button>
+          <button class="win-btn" type="button" data-win-action="maximize" aria-label="Maximize"></button>
+          <button class="win-btn" type="button" data-win-action="close" aria-label="Close"></button>
+        </nav>
+      </header>
+      <div class="win-body"><p>Feed entries.</p></div>
+    </section>
+
+    <section class="win" data-win="feedlong" data-win-detail="Archive" data-win-glyph="document" data-win-group="feeds" data-win-group-label="Channels" data-win-state="idle" style="--win-x: 0.05; --win-y: 0.14; --win-w: 0.48; --win-h: 0.40; --win-dock-size: 0.42;">
+      <header class="win-head">
+        <h2 class="win-title">Very Long Channel Name That Stretches The Stack Popover Width</h2>
+        <nav class="win-chrome" aria-label="Window controls">
+          <button class="win-btn" type="button" data-win-action="minimize" aria-label="Minimize"></button>
+          <button class="win-btn" type="button" data-win-action="maximize" aria-label="Maximize"></button>
+          <button class="win-btn" type="button" data-win-action="close" aria-label="Close"></button>
+        </nav>
+      </header>
+      <div class="win-body"><p>Archived entries.</p></div>
+    </section>
+
+    <section class="win" data-win="plain" data-win-glyph="window" style="--win-x: 0.08; --win-y: 0.24; --win-w: 0.62; --win-h: 0.40;">
+      <header class="win-head">
+        <h2 class="win-title">Plain Window</h2>
+        <nav class="win-chrome" aria-label="Window controls">
+          <button class="win-btn" type="button" data-win-action="minimize" aria-label="Minimize"></button>
+          <button class="win-btn" type="button" data-win-action="maximize" aria-label="Maximize"></button>
+          <button class="win-btn" type="button" data-win-action="close" aria-label="Close"></button>
+        </nav>
+      </header>
+      <div class="win-body"><p>No detail.</p></div>
+    </section>
+
+    <section class="win" data-win="solo" data-win-detail="Feed" data-win-glyph="document" data-win-state="working" data-win-attention="1" style="--win-x: 0.10; --win-y: 0.30; --win-w: 0.42; --win-h: 0.38;">
+      <header class="win-head">
+        <h2 class="win-title">Solo</h2>
+        <nav class="win-chrome" aria-label="Window controls">
+          <button class="win-btn" type="button" data-win-action="minimize" aria-label="Minimize"></button>
+          <button class="win-btn" type="button" data-win-action="maximize" aria-label="Maximize"></button>
+          <button class="win-btn" type="button" data-win-action="close" aria-label="Close"></button>
+        </nav>
+      </header>
+      <div class="win-body"><p>Unstacked taskbar entry.</p></div>
+    </section>
+  </div>
+
+  <div class="win-bar" id="taskbar" role="toolbar" aria-label="Open windows">
+    <nav class="win-dock" id="dock" data-win-dock aria-label="Windows"></nav>
+  </div>
+</div>
+
+<script>
+  if (new URLSearchParams(location.search).get('dock') === 'single') {
+    document.getElementById('layer').removeAttribute('data-win-dock-tabs');
+  }
+</script>
+<script src="/dist/pudl-menu.js" defer></script>
+<script src="/dist/pudl-windows.js" defer></script>
+<script src="/dist/pudl-menubar.js" defer></script>
+</body>
+</html>

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.116.6 (2026-12-28)
+
+- The separator and detail now follow the window title without a wide gap. The status and window buttons stay at the trailing edge of the title bar.
+- In a collapsed side dock, the detail's size limits now apply along the vertical title instead of across the narrow strip.
+- Taskbar tabs, dock tabs and stack rows keep the title, detail and attention count together when space permits.
+
+Projects should replace the complete matching distribution. No host integration changes are required.
+
 ## 0.116.5 (2026-12-28)
 
 - In a top bar with a menu bar that folds itself, `.topbar-chrome` now keeps its width, so its pills are no longer drawn over the control beside it at narrow widths and the menu bar gives up the width it should. A `.topbar-chrome` holding a folding toolbar still shrinks, so that toolbar can fold.
