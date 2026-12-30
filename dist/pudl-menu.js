@@ -679,7 +679,7 @@
   function keyShown(k) {
     var parts = k.split('+'), key = parts.pop();
     if (MAC) {
-      var sym = { Ctrl: 'âŒƒ', Alt: 'âŒ¥', Shift: 'â‡§', Mod: 'âŒ˜' };
+      var sym = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Mod: '⌘' };
       return ['Ctrl', 'Alt', 'Shift', 'Mod'].filter(function (m) { return parts.indexOf(m) >= 0; }).map(function (m) { return sym[m]; }).join('') + key;
     }
     return parts.map(function (m) { return m === 'Mod' ? 'Ctrl' : m; }).concat(key).join('+');

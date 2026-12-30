@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.117.1 (2026-12-30)
+
+- The default English Searching label in a combo box now reads "Searching…". It was stored in the wrong encoding and showed garbled punctuation.
+- Context menus on Apple platforms now show the shortcut symbols ⌃ ⌥ ⇧ ⌘ in place of garbled characters.
+- Key bindings and accessible shortcut names are unchanged.
+
+Upgrading the matching distribution is all a project needs to do. CDN users update the pinned version and integrity hashes together.
+
 ## 0.117.0 (2026-12-30)
 
 - PUDL now lets applications translate control labels, tooltips and messages through `window.pudlText`. Applications provide the translations. `pudlText.configure()` takes a table or a function, and a `data-<scope>-text-<key>` attribute on an element or an ancestor takes precedence over it. See [the example](docs/CONTRACT.md#the-text-registry-01170).

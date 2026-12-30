@@ -167,6 +167,113 @@ function check(name, ok, detail) {
   check('context refresh retains the policy and a live description target', JSON.stringify(updatedReason) === JSON.stringify({ title: 'Updated service', detail: 'Updated detail', description: 'Updated service', hidden: true }), JSON.stringify(updatedReason));
   await p.evaluate(() => pudlMenu.closeContext());
 
+  /* Simulated platform branches (navigator.platform override, distinct from native OS hardware):
+     verify all four Apple modifier symbols (⌃ ⌥ ⇧ ⌘) vs non-Apple text, unchanged aria-keyshortcuts,
+     and unchanged click/command/key-binding behavior. */
+  const platformCases = [
+    {
+      platform: 'Win32',
+      rows: [
+        { label: 'Ctrl Key', shortcut: 'Ctrl+K', shown: 'Ctrl+K', aria: 'Control+K' },
+        { label: 'Alt Key', shortcut: 'Alt+K', shown: 'Alt+K', aria: 'Alt+K' },
+        { label: 'Shift Key', shortcut: 'Shift+K', shown: 'Shift+K', aria: 'Shift+K' },
+        { label: 'Mod Key', shortcut: 'Mod+K', shown: 'Ctrl+K', aria: 'Control+K' },
+        { label: 'All Four', shortcut: 'Ctrl+Alt+Shift+Mod+P', shown: 'Ctrl+Alt+Shift+Ctrl+P', aria: 'Control+Alt+Shift+Control+P' },
+        { label: 'Save As', shortcut: 'Mod+Shift+S', shown: 'Ctrl+Shift+S', aria: 'Control+Shift+S' }
+      ],
+      editorShown: ['Ctrl+X', 'Ctrl+C', 'Ctrl+V'],
+      editorAria: ['Control+X', 'Control+C', 'Control+V'],
+      cmdShown: 'Ctrl+Shift+F9',
+      cmdAria: 'Control+Shift+F9',
+      cmdChord: 'Control+Shift+F9'
+    },
+    {
+      platform: 'MacIntel',
+      rows: [
+        { label: 'Ctrl Key', shortcut: 'Ctrl+K', shown: '\u2303K', aria: 'Control+K' },
+        { label: 'Alt Key', shortcut: 'Alt+K', shown: '\u2325K', aria: 'Alt+K' },
+        { label: 'Shift Key', shortcut: 'Shift+K', shown: '\u21E7K', aria: 'Shift+K' },
+        { label: 'Mod Key', shortcut: 'Mod+K', shown: '\u2318K', aria: 'Meta+K' },
+        { label: 'All Four', shortcut: 'Ctrl+Alt+Shift+Mod+P', shown: '\u2303\u2325\u21E7\u2318P', aria: 'Control+Alt+Shift+Meta+P' },
+        { label: 'Save As', shortcut: 'Mod+Shift+S', shown: '\u21E7\u2318S', aria: 'Meta+Shift+S' }
+      ],
+      editorShown: ['\u2318X', '\u2318C', '\u2318V'],
+      editorAria: ['Meta+X', 'Meta+C', 'Meta+V'],
+      cmdShown: '\u21E7\u2318F9',
+      cmdAria: 'Meta+Shift+F9',
+      cmdChord: 'Meta+Shift+F9'
+    }
+  ];
+  for (const spec of platformCases) {
+    const q = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await q.addInitScript(platform => Object.defineProperty(navigator, 'platform', { get: () => platform, configurable: true }), spec.platform);
+    await q.goto(ROOT + '/tests/fixtures/context-menu.html');
+    await q.waitForFunction(() => window.pudlMenu && window.pudlMenu.openAt && window.pudlCommands);
+    const navPlatform = await q.evaluate(() => navigator.platform);
+    await q.evaluate(rows => {
+      window.__modRuns = [];
+      const owner = document.getElementById('plain');
+      owner.focus();
+      pudlMenu.openAt(180, 180, rows.map(r => ({ label: r.label, shortcut: r.shortcut, run: () => window.__modRuns.push(r.label) })), { owner, for: owner });
+    }, spec.rows.map(r => ({ label: r.label, shortcut: r.shortcut })));
+    const rendered = await q.evaluate(() => Array.from(document.querySelectorAll('.context-menu:popover-open > .menu-action')).map(el => ({
+      label: el.querySelector('.menubar-words') && el.querySelector('.menubar-words').textContent,
+      shown: el.querySelector('.menubar-shortcut') && el.querySelector('.menubar-shortcut').textContent,
+      aria: el.getAttribute('aria-keyshortcuts')
+    })));
+    await q.click('.context-menu:popover-open > .menu-action:nth-of-type(5)');
+    const afterDirect = await q.evaluate(() => ({
+      runs: window.__modRuns.slice(),
+      openCount: Array.from(document.querySelectorAll('.context-menu')).filter(m => m.matches(':popover-open')).length
+    }));
+    const rowsOk = rendered.length === spec.rows.length && spec.rows.every((exp, i) =>
+      rendered[i].label === exp.label && rendered[i].shown === exp.shown && rendered[i].aria === exp.aria);
+    check('simulated ' + spec.platform + ': context menu renders all four modifiers and unchanged aria-keyshortcuts and runs row handler',
+      navPlatform === spec.platform && rowsOk && JSON.stringify(afterDirect.runs) === JSON.stringify(['All Four']) && afterDirect.openCount === 0,
+      JSON.stringify({ navPlatform, rendered, afterDirect }));
+    /* Fixture right-click menu on #editor keeps platform shortcuts, aria-keyshortcuts and click execution. */
+    const ebox = await q.locator('#editor').boundingBox();
+    await q.mouse.click(ebox.x + 40, ebox.y + 30, { button: 'right' });
+    const edRows = await q.evaluate(() => Array.from(document.querySelectorAll('.context-menu:popover-open > .menu-action')).slice(0, 3).map(el => ({
+      shown: el.querySelector('.menubar-shortcut') && el.querySelector('.menubar-shortcut').textContent,
+      aria: el.getAttribute('aria-keyshortcuts')
+    })));
+    await q.click('.context-menu:popover-open > .menu-action:nth-of-type(2)');
+    const edRan = await q.evaluate(() => ({
+      ran: window.ran.slice(),
+      openCount: Array.from(document.querySelectorAll('.context-menu')).filter(m => m.matches(':popover-open')).length
+    }));
+    check('simulated ' + spec.platform + ': editor context menu shows expected Mod shortcuts, aria-keyshortcuts and runs Copy',
+      JSON.stringify(edRows.map(r => r.shown)) === JSON.stringify(spec.editorShown) &&
+      JSON.stringify(edRows.map(r => r.aria)) === JSON.stringify(spec.editorAria) &&
+      JSON.stringify(edRan.ran) === JSON.stringify(['copy']) && edRan.openCount === 0,
+      JSON.stringify({ edRows, edRan }));
+    /* Registered command resolved through pudlCommands preserves shortcut rendering, aria-keyshortcuts, menu click and key binding. */
+    await q.evaluate(() => {
+      window.__cmdCount = 0;
+      const owner = document.getElementById('plain');
+      pudlCommands.register(owner, [{ id: 'ctx.platform.cmd', label: 'Platform Command', shortcut: 'Mod+Shift+F9', run: () => { window.__cmdCount++; } }]);
+      owner.focus();
+      pudlMenu.openAt(180, 180, ['ctx.platform.cmd'], { owner, for: owner });
+    });
+    const cmdRow = await q.evaluate(() => {
+      const el = document.querySelector('.context-menu:popover-open > .menu-action');
+      return el && {
+        shown: el.querySelector('.menubar-shortcut') && el.querySelector('.menubar-shortcut').textContent,
+        aria: el.getAttribute('aria-keyshortcuts')
+      };
+    });
+    await q.click('.context-menu:popover-open > .menu-action');
+    const countAfterClick = await q.evaluate(() => window.__cmdCount);
+    await q.focus('#plain');
+    await q.keyboard.press(spec.cmdChord);
+    const countAfterKey = await q.evaluate(() => window.__cmdCount);
+    check('simulated ' + spec.platform + ': command row preserves shortcut display, aria-keyshortcuts, click and key binding',
+      !!cmdRow && cmdRow.shown === spec.cmdShown && cmdRow.aria === spec.cmdAria && countAfterClick === 1 && countAfterKey === 2,
+      JSON.stringify({ cmdRow, countAfterClick, countAfterKey }));
+    await q.close();
+  }
+
   await browser.close();
   console.log(failures ? failures + ' check(s) failed' : 'all checks passed');
   process.exit(failures ? 1 : 0);
