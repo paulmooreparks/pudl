@@ -3,6 +3,60 @@
    See docs/proposals/host-launcher.md for the public contract. */
 (function () {
   'use strict';
+  /* Shared text registry (0.117.0): every script that has words of its own
+     carries this same block, and the first to load defines window.pudlText
+     for the rest. configure() takes a function (scope, key, vars, fallback,
+     element) or a plain object, table[scope][key], whose values may nest. */
+  if (!window.pudlText) (function () {
+    var source = null;
+    function str(v) { return typeof v === 'string' && v !== '' ? v : null; }
+    function fromTable(scope, key) {
+      var node = source && source[scope];
+      var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+      for (var i = 0; i < path.length; i++) {
+        if (!node || typeof node !== 'object' || !Object.prototype.hasOwnProperty.call(node, path[i])) return null;
+        node = node[path[i]];
+      }
+      return str(node);
+    }
+    function fromAttributes(el, names) {
+      if (!el || !el.closest) return null;
+      /* The names are read attribute by attribute rather than put in a
+         selector, since a key may hold any text, and an empty attribute
+         does not hide a value set further up. */
+      for (var i = 0; i < names.length; i++) {
+        for (var node = el; node && node.getAttribute; node = node.parentElement) {
+          var v = str(node.getAttribute(names[i]));
+          if (v) return v;
+        }
+      }
+      return null;
+    }
+    var api = window.pudlText = {
+      configure: function (next) {
+        source = typeof next === 'function' || (next && typeof next === 'object') ? next : null;
+        api.refresh();
+      },
+      /* The words for scope and key, nearest first: a data-<scope>-text-<key>
+         attribute (or one of the extra attribute names) on the element or an
+         ancestor, then the configured words, then the fallback. key may be an
+         array for a nested table entry, as ['groups', 'Edit']. */
+      resolve: function (scope, key, fallback, vars, element, attributes) {
+        var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+        var names = (attributes || []).concat(['data-' + scope + '-text-' + path.join('-')]);
+        var out = fromAttributes(element, names);
+        if (!out && typeof source === 'function') {
+          try { out = str(source(scope, path.length > 1 ? path.join('.') : path[0], vars, fallback, element)); } catch (err) { out = null; }
+        } else if (!out) out = fromTable(scope, key);
+        if (out === null) out = fallback;
+        if (vars && typeof out === 'string' && out.indexOf('{') >= 0) {
+          out = out.replace(/\{([\w-]+)\}/g, function (m, name) { return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m; });
+        }
+        return out;
+      },
+      refresh: function () { document.dispatchEvent(new CustomEvent('pudl:text-change')); }
+    };
+  })();
   /* Queued frames and resize deliveries report to pudl-settle.js when the
      page loaded it first, so pudlSettled() knows when this script has
      finished (docs/SETTLED.md). Without it these are the browser's own. */
@@ -19,6 +73,7 @@
         !window.pudlStart || !pudlStart.enhance(root) || !window.pudlSplit || !invoker) return false;
     var firstInvoker = typeof invoker === 'function' ? invoker() : invoker;
     if (!firstInvoker || firstInvoker.nodeType !== 1 || (options.popupHost && (!options.popupHost.isConnected || root.contains(options.popupHost)))) return false;
+    function text(key, fallback) { return window.pudlText.resolve('launcher', key, fallback, null, root, []); }
     var parent = root.parentNode, sibling = root.nextSibling, original = {};
     ['style', 'role', 'popover', 'data-launcher', 'data-launcher-presentation', 'data-launcher-compact'].forEach(function (name) { original[name] = root.getAttribute(name); });
     var originalPane = layout.getAttribute('data-split-pane'), invokers = new Map(), listeners = [];
@@ -34,7 +89,7 @@
     var taskbar = options.taskbar || document.querySelector('.win-bar'), generatedTaskbarButton = false, taskbarButton = firstInvoker.closest('.win-bar') ? firstInvoker : null;
     if (taskbar && !taskbarButton) {
       taskbarButton = document.createElement('button'); taskbarButton.type = 'button'; taskbarButton.className = 'icon-btn win-bar-launcher';
-      taskbarButton.setAttribute('aria-label', 'Open launcher'); taskbarButton.title = 'Open launcher';
+      taskbarButton.setAttribute('aria-label', text('open', 'Open launcher')); taskbarButton.title = text('open', 'Open launcher');
       taskbarButton.innerHTML = '<span class="glyph" aria-hidden="true" style="--glyph:var(--glyph-app)"></span>';
       taskbar.insertBefore(taskbarButton, taskbar.firstChild); generatedTaskbarButton = true;
     }
@@ -47,7 +102,7 @@
     var sizePanel = root.querySelector('[data-launcher-size-panel]');
     var originalControls = new Map(), generatedControls = [];
     var resetButton = root.querySelector('[data-launcher-reset]'), sizeNote = root.querySelector('[data-launcher-size-note]');
-    if (sizePanel && !resetButton) { resetButton = document.createElement('button'); resetButton.type = 'button'; resetButton.className = 'btn btn-sm'; resetButton.setAttribute('data-launcher-reset', ''); resetButton.textContent = 'Reset size'; (sizePanel.querySelector('.popover-actions') || sizePanel).appendChild(resetButton); generatedControls.push(resetButton); }
+    if (sizePanel && !resetButton) { resetButton = document.createElement('button'); resetButton.type = 'button'; resetButton.className = 'btn btn-sm'; resetButton.setAttribute('data-launcher-reset', ''); resetButton.textContent = text('reset-size', 'Reset size'); (sizePanel.querySelector('.popover-actions') || sizePanel).appendChild(resetButton); generatedControls.push(resetButton); }
     if (sizePanel && !sizeNote) { sizeNote = document.createElement('p'); sizeNote.className = 'text-muted'; sizeNote.setAttribute('data-launcher-size-note', ''); sizePanel.appendChild(sizeNote); generatedControls.push(sizeNote); }
     [pin, sizeButton, widthField, heightField, resetButton, sizeNote, widthField && widthField.closest('label'), heightField && heightField.closest('label')].filter(Boolean).forEach(function (control) {
       var values = {}; ['disabled', 'hidden', 'min', 'title', 'aria-label', 'aria-pressed'].forEach(function (name) { values[name] = control.getAttribute(name); }); originalControls.set(control, values);
@@ -91,9 +146,10 @@
         if (pinned() && !compactMode) { control.removeAttribute('popovertarget'); control.removeAttribute('aria-haspopup'); }
         else { attr(control, 'popovertarget', root.id); attr(control, 'aria-haspopup', 'dialog'); }
       });
+      if (generatedTaskbarButton) { attr(taskbarButton, 'aria-label', text('open', 'Open launcher')); attr(taskbarButton, 'title', text('open', 'Open launcher')); }
       if (taskbarButton) { var hideTaskbar = !compactMode && !options.taskbarAlways && !!titleButton(); if (taskbarButton.hidden !== hideTaskbar) taskbarButton.hidden = hideTaskbar; }
-      if (pin) { if (pin.hidden !== compactMode) pin.hidden = compactMode; attr(pin, 'aria-pressed', String(pinned())); attr(pin, 'title', pin.getAttribute('aria-label') || 'Pin launcher'); }
-      if (sizeButton) { if (sizeButton.disabled) sizeButton.disabled = false; attr(sizeButton, 'title', 'Set launcher size'); }
+      if (pin) { if (pin.hidden !== compactMode) pin.hidden = compactMode; attr(pin, 'aria-pressed', String(pinned())); attr(pin, 'title', pin.getAttribute('aria-label') || text('pin', 'Pin launcher')); }
+      if (sizeButton) { if (sizeButton.disabled) sizeButton.disabled = false; attr(sizeButton, 'title', text('size', 'Set launcher size')); }
       [widthField, heightField].forEach(function (field, index) {
         if (!field) return;
         var axis = index ? 'height' : 'width', applicable = !compactMode && (!pinned() || paneAxis() === axis);
@@ -104,10 +160,11 @@
       });
       if (sizeNote) {
         if (sizeNote.hidden !== !compactMode) sizeNote.hidden = !compactMode;
-        if (compactMode && generatedControls.indexOf(sizeNote) >= 0 && !sizeNote.textContent) sizeNote.textContent = 'The launcher uses the available workspace. Reset restores saved desktop sizes.';
+        var note = text('compact-note', 'The launcher uses the available workspace. Reset restores saved desktop sizes.');
+        if (compactMode && generatedControls.indexOf(sizeNote) >= 0 && sizeNote.textContent !== note) sizeNote.textContent = note;
       }
       if (resetButton) {
-        var label = compactMode ? 'Reset saved desktop size' : pinned() ? 'Reset pane ' + paneAxis() : 'Reset size';
+        var label = compactMode ? text('reset-saved-size', 'Reset saved desktop size') : pinned() ? paneAxis() === 'height' ? text('reset-pane-height', 'Reset pane height') : text('reset-pane-width', 'Reset pane width') : text('reset-size', 'Reset size');
         attr(resetButton, 'aria-label', label); attr(resetButton, 'title', label);
         if (generatedControls.indexOf(resetButton) >= 0 && resetButton.textContent !== label) resetButton.textContent = label;
       }
@@ -350,7 +407,7 @@
       e.preventDefault(); open();
     });
     on(document, 'keydown', function (e) {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || (!compactMode && !commandSession) || !popup()) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.altKey || e.ctrlKey || e.metaKey || (!compactMode && !commandSession) || !popup()) return;
       /* Menus and dialogs get the first Escape, including native dismissal
          when focus is outside their panel. The remaining manual catalog
          still needs a dismissal path after focus returns to the taskbar. */
@@ -360,7 +417,7 @@
     /* Start owns ordinary opener focus. Command sessions intercept only their
        own popup Escape, after preserving nested popup and modal priority. */
     on(root, 'keydown', function (e) {
-      if (!commandSession || !popup() || e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (!commandSession || !popup() || e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.altKey || e.ctrlKey || e.metaKey) return;
       if (document.querySelector('dialog[open]:modal') || Array.from(document.querySelectorAll('[popover]:popover-open')).some(function (panel) { return panel !== root; })) return;
       e.preventDefault(); e.stopPropagation(); present(pinned() ? 'collapsed' : 'closed', { focus: true, reason: 'close' });
     }, true);
@@ -396,6 +453,7 @@
       });
     });
     on(window, 'resize', responsive);
+    on(document, 'pudl:text-change', function () { if (!destroyed) sync(); });
     on(layout, 'pudl:split', function (e) {
       if (e.target.parentElement !== layout || compactMode) return;
       if (e.detail.size == null) paneSizes = {};

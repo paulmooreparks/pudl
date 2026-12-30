@@ -16,7 +16,8 @@
 
    A .notice-close or .toast-close button dismisses the notice or toast it
    sits in. The dismiss button's label on a toast raised by script comes
-   from data-toast-close-label on the region, or is "Dismiss".
+   from data-toast-close-label on the region, else from pudlText (toast,
+   dismiss), or is "Dismiss".
 
    A toast may carry one action (0.90.0), the one obvious next step, as a
    small raised button between its text and its dismiss button:
@@ -36,6 +37,61 @@
    that lasts, such as the application's notifications. */
 (function () {
   'use strict';
+
+  /* Shared text registry (0.117.0): every script that has words of its own
+     carries this same block, and the first to load defines window.pudlText
+     for the rest. configure() takes a function (scope, key, vars, fallback,
+     element) or a plain object, table[scope][key], whose values may nest. */
+  if (!window.pudlText) (function () {
+    var source = null;
+    function str(v) { return typeof v === 'string' && v !== '' ? v : null; }
+    function fromTable(scope, key) {
+      var node = source && source[scope];
+      var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+      for (var i = 0; i < path.length; i++) {
+        if (!node || typeof node !== 'object' || !Object.prototype.hasOwnProperty.call(node, path[i])) return null;
+        node = node[path[i]];
+      }
+      return str(node);
+    }
+    function fromAttributes(el, names) {
+      if (!el || !el.closest) return null;
+      /* The names are read attribute by attribute rather than put in a
+         selector, since a key may hold any text, and an empty attribute
+         does not hide a value set further up. */
+      for (var i = 0; i < names.length; i++) {
+        for (var node = el; node && node.getAttribute; node = node.parentElement) {
+          var v = str(node.getAttribute(names[i]));
+          if (v) return v;
+        }
+      }
+      return null;
+    }
+    var api = window.pudlText = {
+      configure: function (next) {
+        source = typeof next === 'function' || (next && typeof next === 'object') ? next : null;
+        api.refresh();
+      },
+      /* The words for scope and key, nearest first: a data-<scope>-text-<key>
+         attribute (or one of the extra attribute names) on the element or an
+         ancestor, then the configured words, then the fallback. key may be an
+         array for a nested table entry, as ['groups', 'Edit']. */
+      resolve: function (scope, key, fallback, vars, element, attributes) {
+        var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+        var names = (attributes || []).concat(['data-' + scope + '-text-' + path.join('-')]);
+        var out = fromAttributes(element, names);
+        if (!out && typeof source === 'function') {
+          try { out = str(source(scope, path.length > 1 ? path.join('.') : path[0], vars, fallback, element)); } catch (err) { out = null; }
+        } else if (!out) out = fromTable(scope, key);
+        if (out === null) out = fallback;
+        if (vars && typeof out === 'string' && out.indexOf('{') >= 0) {
+          out = out.replace(/\{([\w-]+)\}/g, function (m, name) { return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m; });
+        }
+        return out;
+      },
+      refresh: function () { document.dispatchEvent(new CustomEvent('pudl:text-change')); }
+    };
+  })();
   /* Queued timers report to pudl-settle.js when the page loaded it first,
      so pudlSettled() knows when this script has finished (docs/SETTLED.md).
      Without it these are the browser's own. */
@@ -75,7 +131,8 @@
     if (r) return r;
     r = live(document.createElement('div'));
     r.className = 'toast-region';
-    r.setAttribute('data-toast-close-label', region().getAttribute('data-toast-close-label') || 'Dismiss');
+    var given = region().getAttribute('data-toast-close-label');
+    if (given) r.setAttribute('data-toast-close-label', given);
     d.appendChild(r);
     d.addEventListener('close', function () {
       var home = region();
@@ -124,13 +181,28 @@
     run();
   }
 
-  function closeButton(label) {
+  function dismissWord(r) {
+    return r.getAttribute('data-toast-close-label') || window.pudlText.resolve('toast', 'dismiss', 'Dismiss', null, r);
+  }
+
+  function closeButton(r) {
     var b = document.createElement('button');
     b.type = 'button';
     b.className = 'toast-close';
-    b.setAttribute('aria-label', label);
+    b.__pudlName = dismissWord(r);
+    b.setAttribute('aria-label', b.__pudlName);
     return b;
   }
+
+  /* Dismiss buttons the script made take new words; authored ones keep
+     their own. */
+  document.addEventListener('pudl:text-change', function () {
+    document.querySelectorAll('.toast-region .toast-close').forEach(function (b) {
+      if (!b.__pudlName || b.getAttribute('aria-label') !== b.__pudlName) return;
+      b.__pudlName = dismissWord(b.closest('.toast-region'));
+      b.setAttribute('aria-label', b.__pudlName);
+    });
+  });
 
   /* The action's button, or null, reported, when it has nothing to run or
      no words to show. */
@@ -159,15 +231,34 @@
   /* A command button pudl-commands has bound runs from its own handler, so
      the step is run once; one whose command it could not see from the
      toast, such as a window's, is run here in the scope given. */
+  /* A PUDL error has a words key, and may hold a reason of its own; a host's
+     or the browser's has neither and is shown as it is. */
+  function shown(err, home) {
+    var message = String(err.message);
+    if (!err.pudlKey) return message;
+    var vars = err.pudlVars, fallback = null, wrap = err.pudlWrap;
+    /* A wrapper with no words of its own still shows a translated reason,
+       inside its English template. */
+    if (wrap && err.pudlDetail) {
+      var inner = shown(err.pudlDetail, home), extra = {};
+      extra[wrap.name] = inner;
+      vars = Object.assign({}, vars, extra);
+      if (inner !== String(err.pudlDetail.message)) fallback = wrap.template;
+    }
+    var words = window.pudlText.resolve(err.pudlScope, err.pudlKey, fallback, vars, home);
+    return words === null ? message : words;
+  }
   function runAction(b) {
     var id = b.getAttribute('data-command'), done;
     if (id && b.__pudlBound) return;
+    /* Found now, since the toast is dismissed before a failure arrives. */
+    var home = b.closest('.toast-region');
     try {
       if (b.__toastRun) done = b.__toastRun();
       else if (id && window.pudlCommands) done = window.pudlCommands.run(id, undefined, b.__toastScope, { grant: 'all', owner: { kind: 'person' } });
     } catch (err) { done = Promise.reject(err); }
     Promise.resolve(done).catch(function (err) {
-      window.pudlToast(err && err.message ? err.message : String(err), { kind: 'danger' });
+      window.pudlToast(err && (err.pudlKey || err.message) ? shown(err, home) : String(err), { kind: 'danger' });
     });
   }
 
@@ -187,7 +278,7 @@
     t.appendChild(p);
     var act = actionButton(opts.action);
     if (act) t.appendChild(act);
-    t.appendChild(closeButton(r.getAttribute('data-toast-close-label') || 'Dismiss'));
+    t.appendChild(closeButton(r));
     /* A live region announces what is added to it after it exists, so a
        region made just now for a dialog gets its first toast a moment
        later, as the server's toasts do on load. */
@@ -225,7 +316,7 @@
     found.forEach(function (t) {
       t.remove();
       t.hidden = false;
-      if (!t.querySelector('.toast-close')) t.appendChild(closeButton(r.getAttribute('data-toast-close-label') || 'Dismiss'));
+      if (!t.querySelector('.toast-close')) t.appendChild(closeButton(r));
     });
     later(function () { found.forEach(function (t) { r.appendChild(t); arm(t); }); }, fresh ? 150 : 0);
   }

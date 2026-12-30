@@ -84,6 +84,61 @@
 (function () {
   'use strict';
 
+  /* Shared text registry (0.117.0): every script that has words of its own
+     carries this same block, and the first to load defines window.pudlText
+     for the rest. configure() takes a function (scope, key, vars, fallback,
+     element) or a plain object, table[scope][key], whose values may nest. */
+  if (!window.pudlText) (function () {
+    var source = null;
+    function str(v) { return typeof v === 'string' && v !== '' ? v : null; }
+    function fromTable(scope, key) {
+      var node = source && source[scope];
+      var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+      for (var i = 0; i < path.length; i++) {
+        if (!node || typeof node !== 'object' || !Object.prototype.hasOwnProperty.call(node, path[i])) return null;
+        node = node[path[i]];
+      }
+      return str(node);
+    }
+    function fromAttributes(el, names) {
+      if (!el || !el.closest) return null;
+      /* The names are read attribute by attribute rather than put in a
+         selector, since a key may hold any text, and an empty attribute
+         does not hide a value set further up. */
+      for (var i = 0; i < names.length; i++) {
+        for (var node = el; node && node.getAttribute; node = node.parentElement) {
+          var v = str(node.getAttribute(names[i]));
+          if (v) return v;
+        }
+      }
+      return null;
+    }
+    var api = window.pudlText = {
+      configure: function (next) {
+        source = typeof next === 'function' || (next && typeof next === 'object') ? next : null;
+        api.refresh();
+      },
+      /* The words for scope and key, nearest first: a data-<scope>-text-<key>
+         attribute (or one of the extra attribute names) on the element or an
+         ancestor, then the configured words, then the fallback. key may be an
+         array for a nested table entry, as ['groups', 'Edit']. */
+      resolve: function (scope, key, fallback, vars, element, attributes) {
+        var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+        var names = (attributes || []).concat(['data-' + scope + '-text-' + path.join('-')]);
+        var out = fromAttributes(element, names);
+        if (!out && typeof source === 'function') {
+          try { out = str(source(scope, path.length > 1 ? path.join('.') : path[0], vars, fallback, element)); } catch (err) { out = null; }
+        } else if (!out) out = fromTable(scope, key);
+        if (out === null) out = fallback;
+        if (vars && typeof out === 'string' && out.indexOf('{') >= 0) {
+          out = out.replace(/\{([\w-]+)\}/g, function (m, name) { return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m; });
+        }
+        return out;
+      },
+      refresh: function () { document.dispatchEvent(new CustomEvent('pudl:text-change')); }
+    };
+  })();
+
   var registry = {};       // name -> the applet's definition, from register()
   var defs = {};           // name -> where its files are, from define()
   var waiting = {};        // name -> resolvers for applets whose script is still arriving
@@ -442,7 +497,7 @@
     spin.className = 'spinner';
     spin.setAttribute('aria-hidden', 'true');
     line.appendChild(spin);
-    line.appendChild(document.createTextNode(' ' + (root.getAttribute('data-applet-text-loading') || 'Loading…')));
+    line.appendChild(document.createTextNode(' ' + loadingWord(root)));
     root.parentNode.insertBefore(line, root);
     parked.push(root);
     scheduleIdle();
@@ -641,6 +696,15 @@
     return out;
   }
 
+  document.addEventListener('pudl:text-change', function () {
+    running.forEach(function (entry) { if (entry.relabel && entry.root.isConnected) entry.relabel(); });
+    parked.forEach(function (root) {
+      var line = root.previousElementSibling;
+      if (line && line.classList.contains('applet-waiting')) line.lastChild.nodeValue = ' ' + loadingWord(root);
+    });
+  });
+  function loadingWord(root) { return window.pudlText.resolve('applet', 'loading', 'Loading…', null, root); }
+
   var rows = 0;
   function addCommandRow(entry) {
     /* With a menu bar on the page, an applet's commands live in its menu
@@ -660,7 +724,17 @@
     gear.style.setProperty('--glyph', 'var(--glyph-gear)');
     gear.setAttribute('aria-hidden', 'true');
     btn.appendChild(gear);
-    btn.appendChild(document.createTextNode(' ' + (entry.root.getAttribute('data-applet-text-commands') || 'Commands')));
+    var commandsWord = document.createTextNode('');
+    btn.appendChild(commandsWord);
+    /* The word on the button is written again when the page's words change,
+       for as long as the applet runs. destroy() drops the entry with it. */
+    var emptyRow = null;
+    function noCommands() { return window.pudlText.resolve('applet', 'no-commands', 'No commands just now', null, entry.root); }
+    entry.relabel = function () {
+      commandsWord.nodeValue = ' ' + window.pudlText.resolve('applet', 'commands', 'Commands', null, entry.root);
+      if (emptyRow) emptyRow.textContent = noCommands();
+    };
+    entry.relabel();
     var panel = document.createElement('div');
     panel.className = 'menu-panel';
     panel.id = id;
@@ -683,7 +757,8 @@
       if (!shown.length) {
         var none = document.createElement('p');
         none.className = 'menu-empty';
-        none.textContent = entry.root.getAttribute('data-applet-text-no-commands') || 'No commands just now';
+        none.textContent = noCommands();
+        emptyRow = none;
         panel.appendChild(none);
       }
     });

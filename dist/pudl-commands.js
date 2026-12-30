@@ -191,13 +191,29 @@
 
   /* === Running ============================================================ */
 
+  /* The words key of an error this script raises, for whatever shows it to
+     a person. The message itself stays English. */
+  function keyed(error, key, vars) {
+    error.pudlScope = 'commands';
+    error.pudlKey = key;
+    error.pudlVars = vars;
+    return error;
+  }
+  function fault(key, rest, cmd) {
+    var name = val(cmd, 'label') || cmd.id;
+    return keyed(new Error(name + rest), key, { name: name });
+  }
+
   /* A command without run that names an action runs the action, with the
      input its input field gives. Pressed by a person, it holds every
      capability, since the person chose it; run by a script or an agent
      through pudlCommands.run, it holds only the grant it is given. */
   function runCmd(cmd, value, opts) {
-    if (val(cmd, 'hidden')) return Promise.reject(new Error((val(cmd, 'label') || cmd.id) + ' is not available here'));
-    if (val(cmd, 'disabled')) return Promise.reject(new Error(val(cmd, 'reason') || (val(cmd, 'label') || cmd.id) + ' cannot run now'));
+    if (val(cmd, 'hidden')) return Promise.reject(fault('unavailable', ' is not available here', cmd));
+    if (val(cmd, 'disabled')) {
+      var reason = val(cmd, 'reason');
+      return Promise.reject(reason ? new Error(reason) : fault('cannot-run', ' cannot run now', cmd));
+    }
     if (typeof cmd.run !== 'function') {
       var action = val(cmd, 'action');
       if (action && window.pudlApplets && window.pudlApplets.run) {
@@ -205,7 +221,7 @@
         var input = val(cmd, 'input');
         return window.pudlApplets.run(action, input == null ? {} : input, opts).then(function (r) { changed(); return r; });
       }
-      return Promise.reject(new Error((val(cmd, 'label') || cmd.id) + ' has nothing to run'));
+      return Promise.reject(fault('nothing-to-run', ' has nothing to run', cmd));
     }
     /* What it ran may change the table, so the index goes with it. */
     try { var r = cmd.run(value); forget(); return Promise.resolve(r).then(function (v) { changed(); return v; }); }
@@ -801,7 +817,7 @@
     if (!f && !el) {
       scopes.forEach(function (get, s) { if (!f) { var c = index(s).byId.get(id); if (c) f = { cmd: c, scope: s }; } });
     }
-    if (!f) return Promise.reject(new Error('there is no command ' + id));
+    if (!f) return Promise.reject(keyed(new Error('there is no command ' + id), 'missing', { id: id }));
     return runCmd(f.cmd, value, opts || { owner: { kind: 'script' } });
   }
 

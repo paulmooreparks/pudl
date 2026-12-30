@@ -71,3 +71,11 @@ The host attaches its own command handler to `new-note`. Start does not invent c
 ## Host-wide launcher direction
 
 The [host launcher design](host-launcher.md) records the proposed title-menu integration and browsing presentations, including consolidation of tool and applet entry points in desktop and web hosts. Those extensions do not change the published Start contract until implemented and released.
+
+## Localized words and input methods (0.117.0)
+
+PUDL names a Start catalog Applications if it has neither `aria-label` nor `aria-labelledby`. The nearest nonempty `data-start-text-applications` on the catalog or its ancestors takes priority over `pudlText.configure({ start: { applications: 'Anwendungen' } })`. The generated name follows `pudl:text-change`. A host that provides its own accessible name retains control of it. See [the text registry](../CONTRACT.md#the-text-registry-01170).
+
+The control remembers the name it generated. It replaces that name only while the root's `aria-label` is still the one it wrote, so a name the host set afterwards, or an authored `aria-label`, is never overwritten. It stops listening for `pudl:text-change` when the catalog is destroyed, and it removes the name it generated only if the root still carries it.
+
+Keys that belong to an input method editor do nothing to the catalog. A `keydown` with `isComposing` true or a `keyCode` of 229 is ignored by the root's key handling, so a composing letter is not copied into the search field and an arrow key does not move focus out of it. An Enter during composition in the search field is cancelled with `preventDefault()` before it is ignored, so choosing a candidate does not submit the search form and open the first match.

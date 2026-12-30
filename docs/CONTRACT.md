@@ -60,6 +60,7 @@ Everything is in `dist/`. `pudl.css` and its `fonts/` are the language; everythi
 | `pudl-fonts-full.css` | `pudl.css` and `fonts/`, loaded after `pudl.css` and before a theme | Text in the whole of Inter, as the family "Inter Full": every weight, the optical-size axis and every OpenType feature |
 | `pudl-fonts-system.css` | `pudl.css`, loaded after it and before a theme | Text in the platform's own interface face, with no font downloaded |
 | `min/name.js`, `min/name.css` | what its source needs, with `min/` beside `fonts/` and `vendor/` | Each script and stylesheet minified, under its own name, with a source map; it behaves as its source does, and a script loads the scripts it loads from its own folder (0.73.0; from 0.70.0 to 0.72.0 the copies were `name.min.js` and `name.min.css` beside their sources) |
+| `pudl-palettes.json` | | The [companion palettes](#companion-palettes) a host can offer |
 | `pudl-components.json` | | The components, their templates, the grammar of their parts, variants and states, for tools; [described here](COMPONENTS.md). It agrees with the component table below. Until 1.0 its fields may change in a minor release. |
 
 ## Tokens
@@ -160,6 +161,7 @@ The `hidden` attribute always hides, on any component, except `hidden="until-fou
 | Attribute | On | Read by | Meaning |
 |---|---|---|---|
 | `data-theme`, `data-theme-pref` | `<html>` | the stylesheet, a settings control | The theme in force, and the reader's preference |
+| `data-palette` | `<html>` | a companion theme stylesheet | The host's choice of [companion palette](#companion-palettes) |
 | `data-win-layer`, `data-win-src` | the window layer | `pudl-windows.js` | The layer, and where window markup comes from (`{key}`, or `#` for a template); fetched markup must be `text/html` from the page's origin; a numbered key `name-2` to `name-9` with no template of its own takes `name`'s, numbered |
 | `data-win-default` | the window layer | `pudl-windows.js` | The keys of the windows an address naming no windows opens |
 | `data-win-required` | the window layer | `pudl-windows.js` | Keys separated by spaces or commas; always opened, protected against closing, replacement and re-keying, and ordered first in shared docks |
@@ -294,6 +296,7 @@ Each is a `CustomEvent`. The ones marked "bubbles" can be heard on the document.
 | `pudl:md-peek` | the `.md-layout`, bubbles | `open` | As a peek at a collapsed sidebar opens and closes |
 | `pudl:applet-state` | the applet's mount, bubbles | `name`, `instance`, `host`, `fit`, `param`, and `state` for a listener to set; a request's state wins over it | Just before `init`; what `state` holds then is `opts.state` |
 | `pudl:applet-change` | the applet's mount, bubbles | `state`, a string or null | When the applet calls `opts.changed()` |
+| `pudl:text-change` | the document | none | When `pudlText.configure()` or `pudlText.refresh()` runs. Scripts that have already written words into the page draw them again from the current answers (0.117.0) |
 
 ## Script functions
 
@@ -332,6 +335,7 @@ Each is a `CustomEvent`. The ones marked "bubbles" can be heard on the document.
 | `pudlToolbar.enhance(root)`, `pudlToolbar.fit(bar)`, `pudlToolbar.disconnect(root)` | `pudl-toolbar.js` | Enhance or re-enhance toolbars, command bars and ribbons; fold a toolbar now; release their resources at or below a root |
 | `pudlCombo.enhance(root)`, `pudlCombo.refresh(select)` | `pudl-combo.js` | Take in combo boxes and searchable selects added later; show a searchable select's value after a script has set it |
 | `pudlCombo.tokens(input)` | `pudl-combo.js` | A token field's values, given its input: `.values()`, `.set(list)`, `.add(value)` and `.remove(value)`, each change checked as the reader's is, firing no change event; `add` and `remove` answer whether they changed anything, `set` whether nothing was refused; null for any other element (0.80.0) |
+| `pudlText.configure(wordsOrFunction)`, `pudlText.resolve(scope, key, fallback, vars, element, attributes)`, `pudlText.refresh()` | every script that writes words into the page | Set the words the page wants, ask for the words of one scope and key, and tell the scripts to draw their words again. See [The text registry](#the-text-registry-01170) (0.117.0) |
 | `pudlTree.enhance(tree)` | `pudl-tree.js` | Take in nodes added to a tree by other means. A tree marked `data-tree-toggles="buttons"` (0.96.9) gives each toggle a role of button, out of the Tab order, named "Expand" or "Collapse" and the node's name, from `data-tree-label` on the node's link or else its words; `data-tree-text-expand` and `data-tree-text-collapse` on the tree give the words. Without the attribute the toggles stay decorative |
 | `pudlGrid.enhance(table)` | `pudl-grid.js` | Take in rows added to a grid by other means |
 | `pudlWindows.menuCommands(key)` | `pudl-windows.js` | Fresh standard command descriptors for a window, or the visible front window when omitted; missing windows return `[]`. Each has `id`, `label`, and `run` or nested `items`, with optional `checked`, `disabled`, or `danger`. Callbacks bind to the original element and recheck capabilities; applet commands and extension hooks are excluded. IDs and generated-menu rules are listed in the migration guide. |
@@ -411,6 +415,16 @@ Full-mode taskbars use `data-win-taskbar-stacks="full"`; their thresholds, inter
 
 The [skin contract](SKINS.md) defines validated definitions, generated treatments, selection and availability, host-owned persistence, palette precedence and release admission. Standard remains the default appearance when no available alternative is selected. Skin selection preserves mounted content, window state and navigation history.
 
+## Companion palettes
+
+The host chooses a palette by setting `data-palette` on the root element to an ID from `pudl-palettes.json` and loading the corresponding stylesheet. Examples include `bevel`, `gel` and `glaze`. Setting `data-palette="standard"` or omitting the attribute keeps the inherited palette and requires no companion stylesheet. The choice is independent of the skin and of `data-theme`.
+
+The catalogue is a JSON object at `dist/pudl-palettes.json`. Its integer `version` identifies the file format and starts at 1. The `palettes` array contains objects with a unique string `id`, a nonempty string `label` and a `stylesheet`. Standard comes first and has a `null` stylesheet. Every other `stylesheet` is a string containing a filename that works in both `dist/` and `dist/min/` of the same release.
+
+The file location, field types and Standard's behavior are stable. An ID always identifies the same palette. Only a major PUDL release can remove an ID, and a removed ID cannot be reassigned. Releases may add palettes or change labels and stylesheet filenames. Hosts should save the ID and read the label and filename from the release they load. If the saved ID is absent from that catalogue, the host uses Standard.
+
+PUDL may add fields without changing `version`. Hosts ignore fields they do not recognize. An incompatible format change increases `version`. See [companion themes](THEMES.md).
+
 ## Menu and execution-state corrections in 0.95.1
 
 `data-win-state`, `data-win-state-label`, `data-win-state-detail`, `data-win-state-title` and `data-win-status-rows` follow [WINDOW-STATUS.md](WINDOW-STATUS.md). Since 0.96.0, all execution marks use static Play, Pause, warning and solid square glyphs. `data-win-state-title="none"` suppresses the generated title chip and its folded execution row while retaining host chips and taskbar, dock and stack marks. The legacy running attribute uses the same renderer. Compact slots remain reserved except for the explicitly suppressed title presentation. `data-win-lifecycle` (0.96.5) gives a window with no execution state a word, such as Closed, that a stack row and the folded Window status draw as a plain badge with no glyph where they draw the state; it is nothing to the compact marks and to a stack's count of states, an execution state takes its place, and the row's name and tooltip include it.
@@ -434,3 +448,124 @@ Picker commitments recheck current semantic date/time constraints, effective sou
 ## Record-page parts (0.116.0)
 
 Paul approved the design of plain `.card` structured bands (`.card-head`, `.card-body`, `.card-actions`), the configurable item list (`.item-list-wrap`, `ul.item-list`, `li.item-list-row`, `.item-list-main`, `.item-list-detail`, `.item-list-actions`, `form.item-list-add`) and the asymmetric record-page grid (`.page-grid-wrap`, `.page-grid`, `.page-grid-main`, `.page-grid-side`, `.span-all`, `--page-grid-max`) on 8 December 2026 (recorded in PR #86 comment 7518963751). These additions ship in 0.116.0.
+
+## The text registry (0.117.0)
+
+PUDL scripts share `window.pudlText` for the labels, instructions and messages they supply. The first script that needs the registry defines it. A host can keep its existing script order and attributes. No additional script or language file is required.
+
+A host that wants translated controls supplies its own translations. For example, after the first participating script loads, a page can change the names of the window buttons and the toolbar's More button together.
+
+```js
+window.pudlText.configure({
+  win: { minimize: 'Minimieren', close: 'Schließen' },
+  toolbar: { more: 'Weitere Befehle', groups: { Edit: 'Bearbeiten' } }
+});
+```
+
+Each call replaces the previous configuration. A page can switch back to its original attributes and English defaults with `pudlText.configure(null)`. The host still supplies its own content, including command names and document titles. Changing the registry does not select a language for the browser or translate authored content.
+
+For each scope and key, the script uses the first nonempty string it finds in this order.
+
+1. The script checks any extra attribute names in the order supplied, then `data-<scope>-text-<key>`. For each name it starts on the element and walks up through its ancestors, including `<html>`. An empty attribute does not mask a value higher up.
+2. The registry consults the table or function supplied to `pudlText.configure()`.
+3. The script uses its English default.
+
+The fallback may itself be empty, as it is for window mnemonic keys. The registry replaces placeholders such as `{title}`, `{name}` and `{n}` with the values supplied by the caller. It leaves unknown placeholders intact. Translations can move placeholders within the sentence.
+
+### The functions
+
+| Function | Does |
+|---|---|
+| `pudlText.configure(table)` | Sets the words from a plain object read as `table[scope][key]`. A value can be an object, which a script reads with a key given as an array, as `['groups', 'Edit']`. Dispatches `pudl:text-change`. |
+| `pudlText.configure(fn)` | Sets a function called as `fn(scope, key, vars, fallback, element)`. It returns the words, or `null` or an empty string to leave the answer to the default. A nested key arrives joined with dots, as `groups.Edit`. A function that throws is treated as having no answer. Dispatches `pudl:text-change`. |
+| `pudlText.configure(null)` | Clears the configured words. Dispatches `pudl:text-change`. |
+| `pudlText.resolve(scope, key, fallback, vars, element, attributes)` | Returns a string for the given scope and key, or the supplied fallback. The optional `vars` object supplies placeholder values. If an element is supplied, the optional `attributes` array names additional attributes to try before the standard one. |
+| `pudlText.refresh()` | Dispatches `pudl:text-change` without changing the words. A page that keeps its words in a function calls it after they change. |
+
+Both `configure()` and `refresh()` dispatch `pudl:text-change` on the document. Open controls update their generated labels and closed controls use the current words when reopened. After changing an attribute or the data behind a translation function, call `pudlText.refresh()`. Removing or destroying a control stops updates to it. Changing languages does not replay past announcements.
+
+The registry covers text presented to people. Machine-readable action descriptors, error identifiers and diagnostic exceptions retain their original values. A host that supplies its own error messages also supplies their translations.
+
+### What each scope reads
+
+The first level of the table names the scope. For example, `data-launcher-text-open` and `{ launcher: { open: '...' } }` supply the same label. Table 1 lists the lookup element for each scope and the legacy names that controls still accept.
+
+The standard attribute name is `data-<scope>-text-<key>`. For a nested key, the registry joins the parts with hyphens for the attribute name and dots for the callback. A table can use a group name such as `Save & Close` as a single property name.
+
+**Table 1** *Scopes of the Text Registry*
+
+| Scope | Attributes read | Looked up from | Keys and defaults |
+|---|---|---|---|
+| `launcher` | `data-launcher-text-<key>` | the launcher root | `open` (Open launcher), `pin` (Pin launcher), `size` (Set launcher size), `reset-size` (Reset size), `reset-saved-size` (Reset saved desktop size), `reset-pane-width` (Reset pane width), `reset-pane-height` (Reset pane height), `compact-note` (The launcher uses the available workspace. Reset restores saved desktop sizes.) |
+| `start` | `data-start-text-applications` | the Start root | `applications` (Applications), the name given to a Start catalog that has no `aria-label` or `aria-labelledby` |
+| `menubar` | `data-menubar-text-<key>`, `data-menubar-launcher-label` | the menu bar | `actions`, `active-window`, `back`, `close`, `close-all`, `copy-link`, `items`, `launcher`, `menu`, `minimize-all`, `open-launcher`, `open-windows`, `page`, `pins`, `print`, `restore-all`, `ribbon`, `ribbon-off`, `ribbon-tabs`, `window`. Window titles use `win.title-sep` from the window layer. |
+| `toolbar` | `data-toolbar-more-text`, `data-toolbar-text-more`, `data-toolbar-menus-text`, `data-toolbar-text-menus`, `data-toolbar-group-text`, `data-toolbar-text-back-from` | the toolbar, the Menus group, the group or submenu panel | `more` (More), `menus` (Menus), `groups[name]` or `group:<name>` for a group's title, `back-from` (Back from {name}) |
+| `ribbon` | `data-ribbon-toggle-text`, `data-ribbon-text-toggle`, `data-ribbon-toggle-off-text`, `data-ribbon-text-toggle-off`, `data-ribbon-tabs-text`, `data-ribbon-text-tabs` | the `.ribbon` | `toggle` (Show as ribbon), `toggle-off`, `tabs` (Ribbon tabs) |
+| `win` | `data-win-text-<key>` | the window layer | The keys in Table 2 |
+| `native` | `data-native-text-<key>` | the topbar | `application` (Application), `menu` (Application window menu), `minimize` (Minimize application window), `restore` (Leave full screen), `close` (Close application window) |
+| `date` | `data-date-text-<key>` | the input | `open`, `year`, `previous`, `next`, `earlier`, `later`, `today`, `clear`, `unknown`, `outside`, `example`, `example-iso`, `confirm`, `required`, `step` |
+| `number`, `password`, `fields` | `data-number-text-<key>`, `data-password-text-<key>`, `data-fields-text-<key>` | the input | Numbers use `increase` and `decrease`. Passwords use `show-label`, `show`, `hide` and `caps`. |
+| `combo` | `data-combo-text-<key>` | the combo host | `open`, `remove`, `searching`, `more`, `edit`, `added`, `removed`, `again`, `max` |
+| `reorder` | `data-reorder-text-<key>` | the list | `grip` (Move {name}), `moved`, `item`, `list`, `keys` |
+| `tree` | `data-tree-text-expand`, `data-tree-text-collapse` | the tree | `expand` (Expand), `collapse` (Collapse) |
+| `applet` | `data-applet-text-<key>` | the applet root, question dialog or toast region | `loading`, `commands`, `no-commands`, `ask-choose`, `ask-by`, `ask-by-for`, `ask-decline`, `ask-answer` and the failure messages below. The question identifies the caller with `{action}` and, when present, `{kind}`. |
+| `notes` | `data-note-label`, `data-notes-back-text`, `data-notes-text-<key>` | the note or notes container | `note` (Note {n}), `back` (Show passage) |
+| `menu` | `data-menu-empty`, `data-menu-text-<key>` | the menu panel, row action button or editing target | `empty` (Nothing matches.), `actions`, `edit-cut`, `edit-copy`, `edit-paste`, `edit-select-all`, `edit-no-positions` and the failure messages below |
+| `md` | `data-md-text-<key>` and the existing handle attributes | the list and detail divider | `resize`, `sidebar`, `valuetext` ({n} pixels wide), `list`, `detail`, `collapsed`, `narrow-help`, `wide-help` |
+| `split` | `data-split-valuetext`, `data-split-text-valuetext` | the splitter handle | `valuetext` ({n} pixels) |
+| `code` | `data-code-text-<key>` | the code control | `copy`, `download`, `copied`, `copy-by-hand` |
+| `toast` | `data-toast-close-label`, `data-toast-text-dismiss` | the toast region | `dismiss` (Dismiss) |
+| `commands` | `data-commands-text-<key>` | the toast region | `unavailable`, `cannot-run`, `nothing-to-run` use `{name}`. The `missing` message uses `{id}`. |
+
+An authored divider name and the existing `data-md-valuetext`, `data-md-list-text`, `data-md-detail-text`, `data-md-collapsed-text`, `data-md-narrow-help` and `data-md-wide-help` values on the handle retain precedence. A host override in `pudlCode.words` that differs from the built-in value also takes precedence. The `copyByHand` property corresponds to `code.copy-by-hand`.
+
+Editing failure messages use the `menu` keys `error-clipboard-read`, `error-clipboard-write`, `error-clipboard-text`, `error-edit-changed`, `error-edit-undo`, `error-edit-owner`, `error-edit-target` and `error-edit-selection`. The notification uses the translated message. A handler for `pudl:edit-error` still receives the original error.
+
+When an applet action in a toast fails, PUDL looks up the reason and the surrounding sentence separately in the `applet` scope. The notification preserves any reason supplied by the host or browser. The original rejection and the invocation record keep their diagnostic text. Changing the language does not rewrite a notification that has already appeared.
+
+| Applet message keys | Placeholders |
+|---|---|
+| `error-failed`, `error-cancelled` | `{action}`, `{detail}` |
+| `error-failed-plain`, `error-cancelled-plain` | `{action}` |
+| `error-timeout` | `{seconds}` |
+| `error-not-allowed`, `error-not-granted` | `{action}`, `{capabilities}` |
+| `error-not-open` | `{source}`, `{action}` |
+| `error-no-page` | `{applet}` |
+| `error-load` | `{src}` |
+| `error-validator` | `{reason}` |
+| `error-answer-late`, `error-unanswered`, `error-stopped`, `error-no-opener`, `error-no-tab`, `error-no-page-here` | None |
+
+The number and password controls first check their own scope. If no value is available, they check the `fields` scope with the prefixed key, then the plain key. For example, the increase button checks `number.increase`, `fields.number-increase` and `fields.increase` in that order. Each lookup checks attributes before configured words.
+
+The `ribbon-off` words belong to a ribbon that is showing. The menu bar's Show as ribbon toggle is pressed while the ribbon shows, and in that state it uses `menubar['ribbon-off']`, or `data-menubar-text-ribbon-off` on the bar or an ancestor. When no `ribbon-off` words are configured, the toggle keeps the `ribbon` words, so a page that never localized them sees no change. A standalone `.ribbon` follows the same rule with `data-ribbon-toggle-off-text` and `ribbon['toggle-off']`, and falls back to its toggle words, and then to the menu bar's words.
+
+A toolbar group uses its own `data-toolbar-group-text` first, then `toolbar.groups[name]` or `toolbar['group:' + name]`, then the original name from `data-toolbar-group` or the group's own `aria-label`. The Menus group checks `data-toolbar-menus-text`, then `data-toolbar-text-menus`, then `toolbar.menus`, and defaults to Menus. A group label that PUDL supplied follows the title. A label that the page supplied stays intact.
+
+When a folding toolbar runs out of room for the More button's text, the button can show a glyph in place of the text. It keeps the full translated name for assistive technology and uses that name as a tooltip unless the host supplied one. The button and the group headings in its open menu update in place when the language changes. The toolbar waits until the menu closes to change which groups are folded.
+
+In a shared top bar, a folding toolbar can be the only child of `.topbar-chrome`. The menu bar then uses the wrapper's `data-fold-order` first, the toolbar's order second and 200 by default. A host that sets inline flex sizing on the wrapper keeps control of its width.
+
+The window words that `data-win-text-<key>` and `win[key]` supply are listed by group in Table 2.
+
+**Table 2** *Window Text Keys*
+
+| Group | Keys |
+|---|---|
+| Title bar and window menu | `menu`, `head`, `head-restricted`, `minimize`, `maximize`, `restore`, `restore-floating`, `collapse`, `expand`, `dock`, `undock`, `dock-menu`, `reset`, `reset-position`, `close`, `page`, `copy-link`, `copy-link-manual`, `snap`, `snap-menu`, `snap-mnemonic`, `dock-mnemonic`, `layout-<name>`, `zone-<name>` |
+| Dock | `dock-top`, `dock-bottom`, `dock-left`, `dock-right`, `dock-more`, `dock-divider`, `dock-pin`, `dock-pin-button`, `dock-equalize-panes`, `dock-swap-panes`, `dock-merge-panes`, `dock-edge-<edge>`, `dock-above`, `dock-below`, `dock-left-of`, `dock-right-of`, `dock-as-tab`, `dock-add-tab`, `dock-split-above`, `dock-split-below`, `dock-split-left`, `dock-split-right`, `dock-full-height`, `dock-full-width`, `dock-merge`, `dock-no-room`, `splitter`, `splitter-and`, `splitter-value` |
+| Taskbar | `taskbar-windows`, `taskbar-pinned`, `taskbar-new`, `taskbar-open`, `taskbar-pin`, `taskbar-unpin`, `taskbar-order`, `taskbar-arrange`, `taskbar-apply`, `taskbar-cancel`, `taskbar-items`, `taskbar-earlier`, `taskbar-later`, `taskbar-first`, `taskbar-last`, `taskbar-unavailable`, `taskbar-opening`, `taskbar-resolving`, `taskbar-destination`, `taskbar-status-<status>`, `minimize-all`, `restore-all`, `close-all`, `window-open`, `window-minimized`, `minimized` |
+| Taskbar pins and ordering | `taskbar-pinned-running`, `taskbar-pinned-idle`, `taskbar-pinned-menu`, `taskbar-pin-button`, `taskbar-moved`, `taskbar-preview-moved`, `taskbar-before`, `taskbar-after` |
+| Stacks | `stack-name`, `stack-attention`, `stack-minimize`, `stack-restore`, `stack-close`, `stack-list`, `stack-close-window`, `stack-window-commands` |
+| State and status | `status`, `status-dismiss`, `state-<state>`, `state-count-<state>`, `attention`, `switcher`, `switch-last`, `switch-back`, `title-sep` |
+
+Stack messages can include `{label}`, `{n}`, `{title}` and `{attention}`. Taskbar moves use `{title}`, `{position}` and `{count}`. Dock labels use `{edge}`, `{before}` and `{after}`. The rows for `data-win-text-*` above list defaults for many of these keys.
+
+On a window's Close button, PUDL translates the standard `aria-label="Close"` and keeps it up to date as the language changes. A custom name stays as written. The title and tooltip follow the label only when they matched its previous value.
+
+The taskbar accepts either a complete label or a single word for `win.minimized`. For example, both `{title} (minimiert)` and `minimiert` give `Notizen (minimiert)` for a window titled Notizen. The compact taskbar's minimized indicator uses `window-minimized` if supplied. Otherwise it uses the minimized wording without the title wrapper, or Minimized by default.
+
+Native window controls choose their words in a fixed order for each of `application`, `menu`, `minimize`, `restore` and `close`. The `application` key supplies the fallback title when the host has no title. An explicit `options.words[key]` given to `pudlNative.attach` wins. After it comes `data-native-text-<key>` on the topbar or an ancestor, then `pudlText` for the `native` scope, then the English default. The control draws all of its labels, tooltips and menu rows again on `pudl:text-change` and stops listening when it is destroyed.
+
+### Input method composition
+
+Launcher and Start keys that act on a keystroke ignore a key that belongs to an input method editor. A `keydown` is ignored when `event.isComposing` is true or its `keyCode` is 229. The Start search field also cancels an Enter that arrives during composition, so that choosing a candidate in the editor does not submit the search form.

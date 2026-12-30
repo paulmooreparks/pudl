@@ -177,3 +177,28 @@ Popup `size` and pane `paneSize` are separate requested dimensions. `paneSize` i
 The [responsive design](proposals/responsive-launcher.md) records the approved policy. This behavior ships in 0.105.0. Hosts should remove width-based popup-size substitutions and unconditional filter focus, and use the shared state and invocation policy.
 
 An unhandled Escape dismisses an open compact launcher even when focus is on the taskbar or elsewhere outside the catalog. Other open popovers and modal dialogs receive their own dismissal first. A key event already handled by another control does not dismiss the catalog. Dismissal returns focus to the compact opener and preserves the desktop presentation preference. Desktop panes retain their existing Escape behavior.
+
+## Localized words (0.117.0)
+
+The launcher looks for a nonempty `data-launcher-text-<key>` on its root and then on each ancestor up to `<html>`. It next checks the `launcher` scope of [the text registry](CONTRACT.md#the-text-registry-01170), then uses its English default. An attribute on `<body>` can supply the same label to every launcher without a closer override.
+
+The eight words, and where each appears, are in Table 1.
+
+**Table 1** *Launcher Text Keys*
+
+| Key | Default | Where it appears |
+|---|---|---|
+| `open` | Open launcher | The generated taskbar button, as its `aria-label` and title |
+| `pin` | Pin launcher | The title of the pin control, used when the control has no `aria-label` of its own |
+| `size` | Set launcher size | The title of the Size button |
+| `reset-size` | Reset size | The generated Reset button in a floating launcher |
+| `reset-saved-size` | Reset saved desktop size | The generated Reset button in compact mode |
+| `reset-pane-width` | Reset pane width | The generated Reset button for a pinned side pane |
+| `reset-pane-height` | Reset pane height | The generated Reset button for a pinned stacked pane |
+| `compact-note` | The launcher uses the available workspace. Reset restores saved desktop sizes. | The note in the Size panel in compact mode |
+
+*Note.* The Reset button's `aria-label` and title follow the words, and so does its text when the launcher generated the button. A Reset button, pin control or note that the host authored keeps the host's own text.
+
+The launcher draws these words again on every `pudl:text-change`, which `pudlText.configure()` and `pudlText.refresh()` dispatch, and it stops listening when `pudlLauncher.destroy(root)` runs. The compact note is refreshed each time too, so changing the words while the page is open changes the note that is already showing. The launcher's Start catalog has one more word of its own, `data-start-text-applications`, which names a catalog that has no accessible name.
+
+A keystroke that belongs to an input method editor never acts on the launcher. A `keydown` with `isComposing` true or a `keyCode` of 229 is ignored by the launcher's Escape handling, including the compact launcher's Escape on the taskbar button, so ending a composition with Escape does not dismiss the catalog.

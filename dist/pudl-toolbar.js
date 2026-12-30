@@ -27,6 +27,75 @@
    toolbars a host has added. */
 (function () {
   'use strict';
+  /* Shared text registry (0.117.0): every script that has words of its own
+     carries this same block, and the first to load defines window.pudlText
+     for the rest. configure() takes a function (scope, key, vars, fallback,
+     element) or a plain object, table[scope][key], whose values may nest. */
+  if (!window.pudlText) (function () {
+    var source = null;
+    function str(v) { return typeof v === 'string' && v !== '' ? v : null; }
+    function fromTable(scope, key) {
+      var node = source && source[scope];
+      var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+      for (var i = 0; i < path.length; i++) {
+        if (!node || typeof node !== 'object' || !Object.prototype.hasOwnProperty.call(node, path[i])) return null;
+        node = node[path[i]];
+      }
+      return str(node);
+    }
+    function fromAttributes(el, names) {
+      if (!el || !el.closest) return null;
+      /* The names are read attribute by attribute rather than put in a
+         selector, since a key may hold any text, and an empty attribute
+         does not hide a value set further up. */
+      for (var i = 0; i < names.length; i++) {
+        for (var node = el; node && node.getAttribute; node = node.parentElement) {
+          var v = str(node.getAttribute(names[i]));
+          if (v) return v;
+        }
+      }
+      return null;
+    }
+    var api = window.pudlText = {
+      configure: function (next) {
+        source = typeof next === 'function' || (next && typeof next === 'object') ? next : null;
+        api.refresh();
+      },
+      /* The words for scope and key, nearest first: a data-<scope>-text-<key>
+         attribute (or one of the extra attribute names) on the element or an
+         ancestor, then the configured words, then the fallback. key may be an
+         array for a nested table entry, as ['groups', 'Edit']. */
+      resolve: function (scope, key, fallback, vars, element, attributes) {
+        var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+        var names = (attributes || []).concat(['data-' + scope + '-text-' + path.join('-')]);
+        var out = fromAttributes(element, names);
+        if (!out && typeof source === 'function') {
+          try { out = str(source(scope, path.length > 1 ? path.join('.') : path[0], vars, fallback, element)); } catch (err) { out = null; }
+        } else if (!out) out = fromTable(scope, key);
+        if (out === null) out = fallback;
+        if (vars && typeof out === 'string' && out.indexOf('{') >= 0) {
+          out = out.replace(/\{([\w-]+)\}/g, function (m, name) { return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m; });
+        }
+        return out;
+      },
+      refresh: function () { document.dispatchEvent(new CustomEvent('pudl:text-change')); }
+    };
+  })();
+
+  /* The toolbar's words (0.117.0), from data-toolbar-text-<key> on the
+     element or an ancestor, or the configured table, then the default. */
+  function text(key, fallback, element, names) {
+    return window.pudlText.resolve('toolbar', key, fallback, null, element, names);
+  }
+  function moreText(bar) { return text('more', 'More', bar, ['data-toolbar-more-text']); }
+  function menusText(g) { return text('menus', 'Menus', g, ['data-toolbar-menus-text']); }
+  /* The ribbon's words: its own, then the menu bar's for the same thing,
+     then the default. */
+  function ribbonText(r, key, menubarKey, fallback, names) {
+    var own = window.pudlText.resolve('ribbon', key, null, null, r, names);
+    return own !== null ? own : window.pudlText.resolve('menubar', menubarKey, fallback, null, r);
+  }
+
   /* Queued frames and resize deliveries report to pudl-settle.js when the
      page loaded it first, so pudlSettled() knows when this script has
      finished (docs/SETTLED.md). Without it these are the browser's own. */
@@ -257,7 +326,7 @@
         menus(bar); stop(bar, null, true);
         bar.__dirty = true;
         if (bar.__fold) soonFit(bar);
-      }), bar, { subtree: true, childList: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ['disabled', 'aria-disabled', 'hidden'] });
+      }), bar, { subtree: true, childList: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ['disabled', 'aria-disabled', 'hidden', 'data-toolbar-group', 'data-toolbar-group-text', 'aria-label', 'data-toolbar-more-text', 'data-toolbar-text-more', 'data-toolbar-menus-text', 'data-toolbar-text-menus'] });
   }
 
   /* Folding again in the next frame, once however many changes come
@@ -319,8 +388,56 @@
     return { wrap: wrap, panel: panel };
   }
 
+  /* The name the page gave a group: its data-toolbar-group, or an
+     aria-label that is not one this script wrote. It is kept, so a name
+     this script has since written over its own aria-label is not mistaken
+     for the page's. */
+  function rawName(group) {
+    var own = group.getAttribute('data-toolbar-group');
+    if (own) { group.__pudlGroupRaw = own; return own; }
+    var aria = group.getAttribute('aria-label');
+    if (aria && aria !== group.__pudlAutoAria) { group.__pudlGroupRaw = aria; group.__pudlAutoAria = ''; return aria; }
+    return group.__pudlGroupRaw || '';
+  }
+
+  /* The name shown for a group (0.117.0): its data-toolbar-group-text, else
+     the words configured for its name, toolbar.groups[name] or
+     toolbar['group:' + name], else the name itself; a menu group with no
+     name of its own is Menus. */
   function nameOf(group) {
-    return group.getAttribute('data-toolbar-group') || group.getAttribute('aria-label') || '';
+    var raw = rawName(group), own = group.getAttribute('data-toolbar-group-text');
+    if (own) return own;
+    if (raw) {
+      var set = window.pudlText.resolve('toolbar', ['groups', raw], null);
+      if (set === null) set = window.pudlText.resolve('toolbar', 'group:' + raw, null);
+      return set !== null ? set : raw;
+    }
+    return group.hasAttribute('data-toolbar-menus') ? menusText(group) : '';
+  }
+
+  /* An aria-label this script wrote for a group follows the group's name;
+     one the page wrote is left alone. */
+  function nameGroup(group, name) {
+    if (!name) return;
+    var aria = group.getAttribute('aria-label');
+    if (aria === null) {
+      group.setAttribute('aria-label', name);
+      group.__pudlAutoAria = name;
+    } else if (group.__pudlAutoAria && aria === group.__pudlAutoAria && aria !== name) {
+      group.setAttribute('aria-label', name);
+      group.__pudlAutoAria = name;
+    }
+  }
+
+  /* Puts a generated fold button's words in step with the name it shows. A
+     tooltip it had of the old words follows. */
+  function wordsOn(btn, words, tip) {
+    var was = btn.getAttribute('aria-label');
+    if (was !== words) btn.setAttribute('aria-label', words);
+    var w = btn.querySelector(':scope > .toolbar-words');
+    if (w && w.textContent !== words) w.textContent = words;
+    var t = btn.getAttribute('data-tooltip');
+    if (t === null ? tip : (t === was || t === words) && t !== words) btn.setAttribute('data-tooltip', words);
   }
 
   /* A group's commands as menu rows (0.78.0 for fields and menus), so
@@ -500,11 +617,12 @@
     panel.addEventListener('beforetoggle', done);
   }
 
-  function headingIn(panel, text) {
+  function headingIn(panel, text, group) {
     if (!text) return;
     var h = el('div', 'md-section-label');
     h.textContent = text;
     panel.appendChild(h);
+    if (group) { h.__pudlGroup = group; (panel.__pudlHeads = panel.__pudlHeads || []).push(h); }
   }
 
   /* The field a part of a group is or holds, if any. A field inside a
@@ -726,6 +844,14 @@
 
   /* A submenu shown in its panel's place, with a Back row first that
      brings the panel's rows back. */
+  function nameBack(back, panel) {
+    back.setAttribute('aria-label', window.pudlText.resolve('toolbar', 'back-from', 'Back from {name}', { name: back.__pudlFrom }, panel));
+  }
+  document.addEventListener('pudl:text-change', function () {
+    document.querySelectorAll('.menubar-back').forEach(function (b) {
+      if (b.__pudlFrom !== undefined) nameBack(b, b.parentElement);
+    });
+  });
   function drillIn(panel, words, fill) {
     var kept = document.createDocumentFragment();
     while (panel.firstChild) kept.appendChild(panel.firstChild);
@@ -733,11 +859,16 @@
     var bw = el('span', 'menu-words');
     bw.textContent = words;
     back.appendChild(bw);
-    back.setAttribute('aria-label', 'Back from ' + words);
+    back.__pudlFrom = words;
+    nameBack(back, panel);
     back.addEventListener('click', function (e) {
       e.stopPropagation();
       panel.textContent = '';
       panel.appendChild(kept);
+      /* A Back row of the level above was out of the page if the words
+         changed meanwhile. */
+      var above = panel.querySelector(':scope > .menubar-back');
+      if (above && above.__pudlFrom !== undefined) nameBack(above, panel);
       var first = panel.querySelector('.menu-action, a.md-item');
       if (first) first.focus();
     });
@@ -836,6 +967,16 @@
       bar.__fitLater = false;
       fit(bar, true);
     }, { capture: true });
+    /* New words (0.117.0) rename the groups and More, which may change
+       how much fits, so the toolbar is folded again; the listener ends
+       with the toolbar's other listeners when it is disconnected. */
+    listen(bar, document, 'pudl:text-change', function () {
+      if (!active(bar, state) || !bar.__fold) return;
+      relabelMore(bar);
+      bar.__dirty = true;
+      fit(bar, true);
+      glyphOnly(bar);
+    });
     bar.__dirty = true;
     fit(bar);
     return bar.__fold;
@@ -856,25 +997,27 @@
          alone. */
       var menusGroup = g.hasAttribute('data-toolbar-menus');
       if (menusGroup) {
-        if (!g.hasAttribute('aria-label')) g.setAttribute('aria-label', 'Menus');
         if (!g.hasAttribute('data-toolbar-glyph')) g.setAttribute('data-toolbar-glyph', 'menu');
         if (!g.hasAttribute('data-toolbar-priority')) g.setAttribute('data-toolbar-priority', '1000000');
       }
       var name = nameOf(g), glyph = g.getAttribute('data-toolbar-glyph');
       if (!g.hasAttribute('role')) g.setAttribute('role', 'group');
-      if (name && !g.hasAttribute('aria-label')) g.setAttribute('aria-label', name);
+      nameGroup(g, name);
       if (g.hasAttribute('data-toolbar-group')) {
         var label = g.querySelector(':scope > .toolbar-label');
         if (!label) {
           label = el('span', 'toolbar-label', { 'aria-hidden': 'true' });
           generated.add(label);
           label.textContent = name;
-        }
+        } else if ((generated.has(label) || name !== rawName(g)) && label.textContent !== name) label.textContent = name;
         if (g.firstChild !== label) g.insertBefore(label, g.firstChild);
       }
       var wrap = g.querySelector(':scope > .toolbar-fold');
-      if (!wrap) {
-        var fold = foldMenu('toolbar-fold', glyph, name || 'More'), state = lifetime(bar);
+      if (wrap) {
+        var foldBtn = wrap.querySelector(':scope > .menu-btn');
+        if (foldBtn) wordsOn(foldBtn, name || moreText(bar), foldBtn.hasAttribute('data-toolbar-glyph-only'));
+      } else {
+        var fold = foldMenu('toolbar-fold', glyph, name || moreText(bar)), state = lifetime(bar);
         generated.add(fold.wrap);
         fold.panel.__toolbarOwner = bar;
         if (menusGroup) fold.wrap.querySelector('.menu-btn').setAttribute('data-toolbar-glyph-only', '');
@@ -888,17 +1031,21 @@
       if (g.lastElementChild !== wrap) g.appendChild(wrap);
     });
     var moreWrap = bar.querySelector(':scope > .toolbar-more');
-    if (!moreWrap) {
-      var more = foldMenu('toolbar-more', null, bar.getAttribute('data-toolbar-more-text') || 'More'), state = lifetime(bar);
+    if (moreWrap) {
+      var moreBtn = moreWrap.querySelector(':scope > .menu-btn');
+      if (moreBtn) wordsOn(moreBtn, moreText(bar), false);
+    } else {
+      var more = foldMenu('toolbar-more', 'more', moreText(bar)), state = lifetime(bar);
       generated.add(more.wrap);
       more.panel.__toolbarOwner = bar;
       more.panel.addEventListener('beforetoggle', function (e) {
         if (e.newState !== 'open' || !active(bar, state)) return;
         more.panel.textContent = '';
+        more.panel.__pudlHeads = [];
         var at = more.wrap.querySelector('.menu-btn');
         bar.__fold.groups.forEach(function (g) {
           if (g.getAttribute('data-toolbar-stage') !== '5') return;
-          headingIn(more.panel, nameOf(g));
+          headingIn(more.panel, nameOf(g), g);
           groupRows(g, more.panel, at);
         });
       });
@@ -951,14 +1098,17 @@
   }
 
   function span(bar) {
-    var lo = Infinity, hi = -Infinity;
+    var lo = Infinity, hi = -Infinity, first = null;
     Array.prototype.forEach.call(bar.children, function (c) {
       var r = c.getBoundingClientRect();
       if (!r.width) return;
+      first = first || c;
       lo = Math.min(lo, r.left); hi = Math.max(hi, r.right);
     });
     var cs = getComputedStyle(bar);
     var w = hi > lo ? hi - lo : 0;
+    /* More alone on the row still has its margin before it. */
+    if (first && first.classList.contains('toolbar-more')) w += parseFloat(getComputedStyle(first).marginInlineStart) || 0;
     return Math.ceil(w + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth));
   }
 
@@ -968,6 +1118,9 @@
     if (bar.querySelector('.menu-panel:popover-open')) return;
     var was = f.groups.map(function (g) { return g.getAttribute('data-toolbar-stage'); });
     var more = bar.hasAttribute('data-toolbar-more');
+    var compact = bar.hasAttribute('data-toolbar-compact');
+    bar.removeAttribute('data-toolbar-compact');
+    bar.style.removeProperty('--toolbar-compact');
     /* Remove only our folded presentation before checking authored visibility.
        A stage-5 group has no rectangles until its own stage is reset. */
     f.groups.forEach(function (g) { g.setAttribute('data-toolbar-stage', '1'); });
@@ -981,11 +1134,17 @@
     if (groups.length > 1) {
       groups.forEach(function (g) { g.setAttribute('data-toolbar-stage', '5'); });
       bar.setAttribute('data-toolbar-more', '');
-      low = Math.min(low, span(bar));
+      var words = span(bar);
+      low = Math.min(low, words);
+      /* The narrowest it can be, for a host with less room than the words. */
+      bar.setAttribute('data-toolbar-compact', '');
+      bar.style.setProperty('--toolbar-compact', Math.min(low, span(bar)) + 'px');
+      bar.removeAttribute('data-toolbar-compact');
     }
     bar.style.setProperty('--toolbar-least', low + 'px');
     f.groups.forEach(function (g, i) { if (was[i] == null) g.removeAttribute('data-toolbar-stage'); else g.setAttribute('data-toolbar-stage', was[i]); });
     if (more) bar.setAttribute('data-toolbar-more', ''); else bar.removeAttribute('data-toolbar-more');
+    if (compact) bar.setAttribute('data-toolbar-compact', '');
   }
 
   /* A control shown as its glyph alone, its group at stage 2, takes its
@@ -1018,6 +1177,7 @@
     if (bar.querySelector('.menu-panel:popover-open')) return;
     f.groups.forEach(function (g) { g.setAttribute('data-toolbar-stage', '1'); });
     bar.removeAttribute('data-toolbar-more');
+    compactMore(bar, false);
     if (fits(bar)) return;
     /* A group marked data-toolbar-keep, such as one holding a field, stays
        on the row as it is and never folds (0.69.0); the others fold
@@ -1035,6 +1195,38 @@
         if (fits(bar)) return;
       }
     }
+    if (bar.hasAttribute('data-toolbar-more')) compactMore(bar, true);
+  }
+
+  /* More as its glyph alone, its words still its name and now its tooltip.
+     Only a tooltip given here, and still saying so, is taken back. */
+  function compactMore(bar, on) {
+    var b = bar.querySelector(':scope > .toolbar-more > .menu-btn');
+    if (!b) return;
+    if (on) {
+      bar.setAttribute('data-toolbar-compact', '');
+      if (!b.hasAttribute('data-tooltip') && !b.hasAttribute('title')) {
+        b.__pudlCompactTip = b.getAttribute('aria-label');
+        b.setAttribute('data-tooltip', b.__pudlCompactTip);
+      }
+    } else {
+      bar.removeAttribute('data-toolbar-compact');
+      if (b.__pudlCompactTip && b.getAttribute('data-tooltip') === b.__pudlCompactTip) b.removeAttribute('data-tooltip');
+      b.__pudlCompactTip = null;
+    }
+  }
+
+  /* New words reach More and the headings of its menu at once, in place,
+     even while the menu is open and folding again has to wait. */
+  function relabelMore(bar) {
+    var wrap = bar.querySelector(':scope > .toolbar-more');
+    var b = wrap && wrap.querySelector(':scope > .menu-btn');
+    if (!b) return;
+    var was = b.getAttribute('aria-label'), words = moreText(bar);
+    wordsOn(b, words, false);
+    if (b.__pudlCompactTip === was && b.getAttribute('data-tooltip') === words) b.__pudlCompactTip = words;
+    var panel = wrap.querySelector(':scope > .menu-panel');
+    (panel && panel.__pudlHeads || []).forEach(function (h) { h.textContent = nameOf(h.__pudlGroup); });
   }
 
   /* Widths measured before the page's fonts arrived are measured again. */
@@ -1148,7 +1340,16 @@
     var tabs = Array.prototype.slice.call(list.querySelectorAll(':scope > [role="tab"]'));
     var rows = Array.prototype.slice.call(r.querySelectorAll(':scope > .toolbar'));
     var rowOf = function (tab, i) { return document.getElementById(tab.getAttribute('aria-controls')) || rows[i]; };
-    var toggleText = r.getAttribute('data-ribbon-toggle-text') || 'Show as ribbon';
+    /* The toggle says what it does: its text while the ribbon is folded
+       and showing it would unfold it, and, where the page gives words for
+       it, other words while the ribbon is unfolded. */
+    var toggleNames = ['data-ribbon-toggle-text'], toggleOffNames = ['data-ribbon-toggle-off-text'], tabsNames = ['data-ribbon-tabs-text'];
+    function toggleText(unfolded) {
+      var on = ribbonText(r, 'toggle', 'ribbon', 'Show as ribbon', toggleNames);
+      if (!unfolded) return on;
+      var off = ribbonText(r, 'toggle-off', 'ribbon-off', '', toggleOffNames);
+      return off || on;
+    }
     tabs.forEach(function (tab, i) {
       var row = rowOf(tab, i);
       if (!row) return;
@@ -1194,7 +1395,7 @@
       var b = el('button', 'btn btn-sm ribbon-toggle', { type: 'button', 'aria-pressed': 'true' });
       b.appendChild(foldGlyph('ribbon'));
       var w = el('span', 'toolbar-words');
-      w.textContent = toggleText;
+      w.textContent = toggleText(true);
       b.appendChild(w);
       listen(r, b, 'click', function () { fold(!r.hasAttribute('data-ribbon-folded'), true); });
       return b;
@@ -1206,7 +1407,7 @@
     r.insertBefore(head, list);
     head.append(list, inTabs);
     var chooser = el('button', 'btn btn-sm menu-btn ribbon-tabs', { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
-    chooser.textContent = r.getAttribute('data-ribbon-tabs-text') || 'Ribbon tabs';
+    chooser.textContent = ribbonText(r, 'tabs', 'ribbon-tabs', 'Ribbon tabs', tabsNames);
     function openTabs() {
       if (!window.pudlMenu || !window.pudlMenu.openAt) return;
       var rect = chooser.getBoundingClientRect();
@@ -1258,7 +1459,7 @@
     /* The menu bar the ribbon folds into: a title for each tab, whose menu
        holds the tab's groups in order, each under its name, in the rows a
        fold menu holds; a field opens against the title. */
-    var bar = el('div', 'ribbon-menus');
+    var bar = el('div', 'ribbon-menus'), titles = [];
     var mb = el('div', 'menubar-menu');
     mb.appendChild(el('span', 'menubar-glyph', { 'aria-hidden': 'true' }));
     tabs.forEach(function (tab, i) {
@@ -1268,6 +1469,7 @@
       var id = row.id + '-menu';
       var t = el('button', 'menubar-title menu-btn', { type: 'button', popovertarget: id });
       t.textContent = tab.textContent.trim();
+      titles.push({ title: t, tab: tab });
       var p = el('div', 'menu-panel', { id: id, popover: '' });
       p.__toolbarOwner = row;
       p.addEventListener('beforetoggle', function (e) {
@@ -1299,12 +1501,30 @@
       r.classList.remove('ribbon-ready');
     });
 
+    /* The ribbon's own words, set again when they change and as it folds
+       and unfolds. */
+    function wording() {
+      var unfolded = !r.hasAttribute('data-ribbon-folded'), words = toggleText(unfolded);
+      [inTabs, inBar].forEach(function (b) {
+        var w = b.querySelector(':scope > .toolbar-words');
+        if (w && w.textContent !== words) w.textContent = words;
+      });
+      var tabsWords = ribbonText(r, 'tabs', 'ribbon-tabs', 'Ribbon tabs', tabsNames);
+      if (chooser.textContent !== tabsWords) chooser.textContent = tabsWords;
+      titles.forEach(function (x) {
+        var label = x.tab.textContent.trim();
+        if (x.title.textContent !== label) x.title.textContent = label;
+      });
+    }
+    listen(r, document, 'pudl:text-change', wording);
+
     var key = 'pudl-ribbon:' + (r.id || location.pathname);
     function fold(on, remember) {
       var hadFocus = r.contains(document.activeElement);
       if (on) r.setAttribute('data-ribbon-folded', ''); else r.removeAttribute('data-ribbon-folded');
       inTabs.setAttribute('aria-pressed', on ? 'false' : 'true');
       inBar.setAttribute('aria-pressed', on ? 'false' : 'true');
+      wording();
       if (remember) { try { localStorage.setItem(key, on ? 'folded' : 'ribbon'); } catch (e) { /* not kept */ } }
       if (hadFocus) (on ? inBar : inTabs).focus();
       scheduleTabsFit();
@@ -1348,6 +1568,9 @@
         within(node, '.toolbar-group').forEach(function (group) { group.removeAttribute('data-toolbar-stage'); });
         node.classList.remove('toolbar-fold-ready');
         node.removeAttribute('data-toolbar-more');
+        node.removeAttribute('data-toolbar-compact');
+        node.style.removeProperty('--toolbar-compact');
+        delete node.__foldSig;
         node.style.removeProperty('--toolbar-most'); node.style.removeProperty('--toolbar-least');
         delete node.__ready; delete node.__fold; delete node.__fitSoon; delete node.__fitLater;
         delete node.__fitWidth; delete node.__dirty; delete node.__stopCheck;

@@ -21,13 +21,69 @@
    pudlCode.names and pudlCode.extensions map language classes to the
    names the strip shows and the extensions files take, and a project adds
    its own languages to them. pudlCode.words holds the words the script
-   writes, for a page in another language. pudlCode.enhance(scope) takes in
+   writes, for a page in another language; pudlText
+   (code: copy, download, copied, copy-by-hand) gives any it has not changed. pudlCode.enhance(scope) takes in
    blocks added by other means, or one pre, marked or not, as a site whose
    Markdown writes a bare pre needs; enhancing a block twice changes
    nothing. pudl:code-copy, with detail.ok, and pudl:code-download, with
    detail.name, fire on the pre after each action. */
 (function () {
   'use strict';
+
+  /* Shared text registry (0.117.0): every script that has words of its own
+     carries this same block, and the first to load defines window.pudlText
+     for the rest. configure() takes a function (scope, key, vars, fallback,
+     element) or a plain object, table[scope][key], whose values may nest. */
+  if (!window.pudlText) (function () {
+    var source = null;
+    function str(v) { return typeof v === 'string' && v !== '' ? v : null; }
+    function fromTable(scope, key) {
+      var node = source && source[scope];
+      var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+      for (var i = 0; i < path.length; i++) {
+        if (!node || typeof node !== 'object' || !Object.prototype.hasOwnProperty.call(node, path[i])) return null;
+        node = node[path[i]];
+      }
+      return str(node);
+    }
+    function fromAttributes(el, names) {
+      if (!el || !el.closest) return null;
+      /* The names are read attribute by attribute rather than put in a
+         selector, since a key may hold any text, and an empty attribute
+         does not hide a value set further up. */
+      for (var i = 0; i < names.length; i++) {
+        for (var node = el; node && node.getAttribute; node = node.parentElement) {
+          var v = str(node.getAttribute(names[i]));
+          if (v) return v;
+        }
+      }
+      return null;
+    }
+    var api = window.pudlText = {
+      configure: function (next) {
+        source = typeof next === 'function' || (next && typeof next === 'object') ? next : null;
+        api.refresh();
+      },
+      /* The words for scope and key, nearest first: a data-<scope>-text-<key>
+         attribute (or one of the extra attribute names) on the element or an
+         ancestor, then the configured words, then the fallback. key may be an
+         array for a nested table entry, as ['groups', 'Edit']. */
+      resolve: function (scope, key, fallback, vars, element, attributes) {
+        var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+        var names = (attributes || []).concat(['data-' + scope + '-text-' + path.join('-')]);
+        var out = fromAttributes(element, names);
+        if (!out && typeof source === 'function') {
+          try { out = str(source(scope, path.length > 1 ? path.join('.') : path[0], vars, fallback, element)); } catch (err) { out = null; }
+        } else if (!out) out = fromTable(scope, key);
+        if (out === null) out = fallback;
+        if (vars && typeof out === 'string' && out.indexOf('{') >= 0) {
+          out = out.replace(/\{([\w-]+)\}/g, function (m, name) { return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m; });
+        }
+        return out;
+      },
+      refresh: function () { document.dispatchEvent(new CustomEvent('pudl:text-change')); }
+    };
+  })();
   /* Queued timers report to pudl-settle.js when the page loaded it first,
      so pudlSettled() knows when this script has finished (docs/SETTLED.md).
      Without it these are the browser's own. */
@@ -49,12 +105,27 @@
     sh: 'Shell', bash: 'Bash', shell: 'Shell', sql: 'SQL', swift: 'Swift', typescript: 'TypeScript', ts: 'TypeScript',
     xml: 'XML', yaml: 'YAML', yml: 'YAML'
   };
-  var WORDS = {
+  var DEFAULTS = {
     copy: 'Copy code',
     download: 'Download code',
     copied: 'Copied',
     copyByHand: 'Selected. Press Ctrl+C, or Command+C on a Mac, to copy.'
   };
+  var WORDS = Object.assign({}, DEFAULTS);
+
+  /* A pudlCode.words value the page has changed wins; otherwise pudlText
+     is asked, under the code scope. */
+  function word(name, key, el) {
+    var set = window.pudlCode.words[name];
+    if (set !== DEFAULTS[name]) return set;
+    return window.pudlText.resolve('code', key, DEFAULTS[name], null, el);
+  }
+  function relabel(wrap) {
+    ['copy', 'download'].forEach(function (kind) {
+      var b = wrap.querySelector('.code-head [data-code-' + kind + ']');
+      if (b) b.setAttribute('aria-label', word(kind, kind, b));
+    });
+  }
 
   function own(map, key) { return key && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null; }
 
@@ -65,12 +136,11 @@
     return m ? m[1].toLowerCase() : null;
   }
 
-  function button(kind, label, glyph) {
+  function button(kind, glyph) {
     var b = document.createElement('button');
     b.type = 'button';
     b.className = 'icon-btn';
     b.setAttribute('data-code-' + kind, '');
-    b.setAttribute('aria-label', label);
     var g = document.createElement('span');
     g.className = 'glyph';
     g.style.setProperty('--glyph', 'var(--glyph-' + glyph + ')');
@@ -82,7 +152,6 @@
   function enhanceOne(pre) {
     if (!pre.parentNode || (pre.parentElement && pre.parentElement.classList.contains('code-block'))) return;
     var lang = langOf(pre);
-    var words = window.pudlCode.words;
     /* A block may scroll sideways, so a reader who scrolls by keyboard
        needs to be able to focus it. */
     if (!pre.hasAttribute('tabindex')) pre.tabIndex = 0;
@@ -95,8 +164,8 @@
     name.textContent = lang ? (own(window.pudlCode.names, lang) || lang) : '';
     var actions = document.createElement('span');
     actions.className = 'code-actions';
-    actions.appendChild(button('copy', words.copy, 'copy'));
-    actions.appendChild(button('download', words.download, 'download'));
+    actions.appendChild(button('copy', 'copy'));
+    actions.appendChild(button('download', 'download'));
     var status = document.createElement('span');
     status.className = 'visually-hidden';
     status.setAttribute('role', 'status');
@@ -106,6 +175,7 @@
     wrap.appendChild(head);
     pre.parentNode.insertBefore(wrap, pre);
     wrap.appendChild(pre);
+    relabel(wrap);
   }
 
   function enhance(scope) {
@@ -146,13 +216,13 @@
     var fire = function (ok) { pre.dispatchEvent(new CustomEvent('pudl:code-copy', { bubbles: true, detail: { ok: ok } })); };
     var byHand = function () {
       selectCode(pre);
-      say(wrap, window.pudlCode.words.copyByHand);
+      say(wrap, word('copyByHand', 'copy-by-hand', wrap));
       fire(false);
     };
     if (!window.isSecureContext || !navigator.clipboard || !navigator.clipboard.writeText) { byHand(); return; }
     navigator.clipboard.writeText(codeOf(pre).textContent).then(function () {
       confirmOn(btn);
-      say(wrap, window.pudlCode.words.copied);
+      say(wrap, word('copied', 'copied', wrap));
       fire(true);
     }, byHand);
   }
@@ -183,6 +253,8 @@
   });
 
   window.pudlCode = { enhance: enhance, names: NAMES, extensions: EXTENSIONS, words: WORDS };
+
+  document.addEventListener('pudl:text-change', function () { document.querySelectorAll('.code-block').forEach(relabel); });
 
   function init() { enhance(document); }
   document.addEventListener('pudl:window-open', function (e) { enhance(e.target); });

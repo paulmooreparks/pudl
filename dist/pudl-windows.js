@@ -67,6 +67,60 @@
    host-supplied address without changing the workspace. */
 (function () {
   'use strict';
+  /* Shared text registry (0.117.0): every script that has words of its own
+     carries this same block, and the first to load defines window.pudlText
+     for the rest. configure() takes a function (scope, key, vars, fallback,
+     element) or a plain object, table[scope][key], whose values may nest. */
+  if (!window.pudlText) (function () {
+    var source = null;
+    function str(v) { return typeof v === 'string' && v !== '' ? v : null; }
+    function fromTable(scope, key) {
+      var node = source && source[scope];
+      var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+      for (var i = 0; i < path.length; i++) {
+        if (!node || typeof node !== 'object' || !Object.prototype.hasOwnProperty.call(node, path[i])) return null;
+        node = node[path[i]];
+      }
+      return str(node);
+    }
+    function fromAttributes(el, names) {
+      if (!el || !el.closest) return null;
+      /* The names are read attribute by attribute rather than put in a
+         selector, since a key may hold any text, and an empty attribute
+         does not hide a value set further up. */
+      for (var i = 0; i < names.length; i++) {
+        for (var node = el; node && node.getAttribute; node = node.parentElement) {
+          var v = str(node.getAttribute(names[i]));
+          if (v) return v;
+        }
+      }
+      return null;
+    }
+    var api = window.pudlText = {
+      configure: function (next) {
+        source = typeof next === 'function' || (next && typeof next === 'object') ? next : null;
+        api.refresh();
+      },
+      /* The words for scope and key, nearest first: a data-<scope>-text-<key>
+         attribute (or one of the extra attribute names) on the element or an
+         ancestor, then the configured words, then the fallback. key may be an
+         array for a nested table entry, as ['groups', 'Edit']. */
+      resolve: function (scope, key, fallback, vars, element, attributes) {
+        var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+        var names = (attributes || []).concat(['data-' + scope + '-text-' + path.join('-')]);
+        var out = fromAttributes(element, names);
+        if (!out && typeof source === 'function') {
+          try { out = str(source(scope, path.length > 1 ? path.join('.') : path[0], vars, fallback, element)); } catch (err) { out = null; }
+        } else if (!out) out = fromTable(scope, key);
+        if (out === null) out = fallback;
+        if (vars && typeof out === 'string' && out.indexOf('{') >= 0) {
+          out = out.replace(/\{([\w-]+)\}/g, function (m, name) { return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m; });
+        }
+        return out;
+      },
+      refresh: function () { document.dispatchEvent(new CustomEvent('pudl:text-change')); }
+    };
+  })();
   var hostAPI = window.pudlWindows || {};
   var finishInitialReadiness;
   window.pudlWindowsReady = new Promise(function (resolve) { finishInitialReadiness = resolve; });
@@ -3028,7 +3082,27 @@
      carries a data-win-text-<name> attribute with the page's own. {title}
      stands for the window's title. */
   function text(name, fallback) {
-    return (layer && layer.getAttribute('data-win-text-' + name)) || fallback;
+    if (!layer) return fallback;
+    return window.pudlText.resolve('win', name, fallback, null, layer);
+  }
+
+  /* The taskbar and stack mark for a minimized window. A configured
+     'minimized' with {title} in it is used as the whole pattern; a bare word
+     is put in parentheses after the title. */
+  function minimizedTitle(key) {
+    var word = text('minimized', '{title} (minimized)');
+    return word.indexOf('{title}') >= 0 ? word.split('{title}').join(fullTitle(key)) : fullTitle(key) + ' (' + word + ')';
+  }
+
+  /* The name of the taskbar dot for a minimized window: 'window-minimized'
+     if the page gives it, else the 'minimized' words without their {title}
+     wrapper, else 'Minimized'. */
+  function minimizedWord() {
+    var own = text('window-minimized', '');
+    if (own) return own;
+    var word = text('minimized', '');
+    if (word.indexOf('{title}') >= 0) word = word.split('{title}').join('').replace(/^[\s(\[【（]+|[\s)\]】）]+$/g, '');
+    return word || 'Minimized';
   }
 
   function titleOf(key) {
@@ -3202,6 +3276,15 @@
 
   /* Every window button and dock tab is a real link to the state it
      produces, so middle-click, copy-link and a page without script all work. */
+  /* Renames a control, with its title and tooltip where they said the
+     same. */
+  function rename(control, words) {
+    var was = control.getAttribute('aria-label');
+    ['title', 'data-tooltip'].forEach(function (name) { if (control.getAttribute(name) === was) setAttr(control, name, words); });
+    setAttr(control, 'aria-label', words);
+    control.__pudlName = words;
+  }
+
   function updateLinks() {
     state.open.forEach(function (k) {
       var el = wins[k];
@@ -3215,6 +3298,13 @@
       }
       var closeButton = el.querySelector('[data-win-action="close"]');
       if (closeButton && closeButton.hidden !== requiredWindow(k)) closeButton.hidden = requiredWindow(k);
+      /* Close is the page's markup. The documented name, "Close", takes the
+         page's words; any other name is the page's own and stays. */
+      var closeName = closeButton && closeButton.getAttribute('aria-label');
+      if (closeName && (closeName === 'Close' || closeName === closeButton.__pudlName)) rename(closeButton, text('close', 'Close'));
+      var menuButton = el.querySelector('.win-head [data-win-action="menu"]');
+      if (menuButton && menuButton.__pudlName && menuButton.getAttribute('aria-label') === menuButton.__pudlName) rename(menuButton, text('menu', 'Window menu'));
+      if (el.__winStatuses) el.__winStatuses.relabel();
       setHref(closeButton, urlFor(requiredWindow(k) ? state : closed(state, k)));
       var max = el.querySelector('[data-win-action="maximize"]');
       setHref(max, urlFor(maximizeToggled(state, k)));
@@ -3345,7 +3435,7 @@
             setAttr(a, 'aria-label', destination.label); setAttr(a, 'title', destination.label);
           }
         }
-        else { setAttr(a, 'href', urlFor(tabbed(state, k))); windowMark(a, k, state.min[k] ? text('minimized', '{title} (minimized)').replace('{title}', fullTitle(k)) : fullTitle(k)); }
+        else { setAttr(a, 'href', urlFor(tabbed(state, k))); windowMark(a, k, state.min[k] ? minimizedTitle(k) : fullTitle(k)); }
         if (destination) {
           destinationPicture(a, destination, (!destination.status || destination.status === 'available') && k && iconOf(k));
           setAttr(a, 'data-win-pin-status', destination.status || 'available');
@@ -3955,6 +4045,12 @@
       else if (menuReturnTarget && panel.contains(document.activeElement) && menuReturnTarget.isConnected && menuReturnTarget.getClientRects().length) menuReturnTarget.focus({ preventScroll: true });
     });
     win.__winStatuses = {
+      relabel: function () {
+        var words = text('status', 'Window status');
+        [button, panel, region].forEach(function (node) { setAttr(node, 'aria-label', words); });
+        setAttr(button, 'data-tooltip', words); setAttr(button, 'title', words);
+        setText(close, text('status-dismiss', 'Dismiss'));
+      },
       available: function () { return statuses().length > 0; },
       open: function () {
         if (!statuses().length) return;
@@ -3994,7 +4090,8 @@
       head.insertBefore(btn, head.firstChild);
     }
     btn.setAttribute('popovertarget', id);
-    btn.setAttribute('aria-label', text('menu', 'Window menu'));
+    btn.__pudlName = text('menu', 'Window menu');
+    btn.setAttribute('aria-label', btn.__pudlName);
     if (!document.getElementById(id)) {
       var panel = document.createElement('div');
       panel.className = 'menu-panel win-menu';
@@ -4253,6 +4350,20 @@
   /* The picker also opens from the maximise button, when a mouse rests on
      it for a moment, in a panel of its own placed against the button. It
      closes when the pointer has left both the button and the panel. */
+  function relabelSnap(panel) {
+    if (panel.classList.contains('win-snap-panel')) setAttr(panel, 'aria-label', text('snap', 'Snap to a zone'));
+    panel.querySelectorAll('.win-snap').forEach(function (box) {
+      setAttr(box, 'aria-label', text('snap', 'Snap to a zone'));
+      box.querySelectorAll('.win-snap-layout').forEach(function (g, i) {
+        if (LAYOUTS[i]) setAttr(g, 'aria-label', text('layout-' + LAYOUTS[i][0], LAYOUTS[i][1]));
+      });
+      box.querySelectorAll('.win-snap-zone').forEach(function (b) {
+        var name = (b.getAttribute('data-win-cmd') || '').slice('snap:'.length);
+        if (ZONE_WORDS[name]) setAttr(b, 'aria-label', text('zone-' + name, ZONE_WORDS[name]));
+      });
+    });
+  }
+
   function addSnapPanel(el, key) {
     var max = el.querySelector('.win-head [data-win-action="maximize"]');
     if (!max) return;
@@ -5382,6 +5493,7 @@
     var context = stackContext, rows = context.owner.isConnected ? context.rows() : [];
     var ownedFocus = document.activeElement && document.activeElement.closest('.context-menu');
     window.pudlMenu.updateContext(rows, context.owner);
+    if (context.panel && context.panel.isConnected) setAttr(context.panel, 'aria-label', context.label());
     if (!rows.length && ownedFocus && context.dock) recoverStackFocus(context.dock, context.group || '', null);
   }
   function stackMetadata(group, represented) {
@@ -5704,8 +5816,20 @@
     }
     var draft = taskbarItems(state), moves = [], disposed = false, renamedSelection = null;
     function shownDraft() { return entryOrder(dock, draft); }
+    function words() {
+      var name = text('taskbar-arrange', 'Arrange taskbar');
+      setAttr(panel, 'aria-label', name); setText(title, name); setAttr(actions, 'aria-label', name);
+      setAttr(list, 'aria-label', text('taskbar-items', 'Taskbar windows'));
+      setAttr(moveGroup, 'aria-label', text('taskbar-order', 'Taskbar order'));
+      setAttr(finishGroup, 'aria-label', text('taskbar-apply', 'Apply order'));
+      panel.querySelectorAll('button[data-words]').forEach(function (b) {
+        var at = b.getAttribute('data-words').split('|'), label = text(at[0], at[1]);
+        rename(b, label); setText(b.querySelector('.toolbar-words'), label);
+      });
+    }
     function draw() {
       if (disposed) return;
+      words();
       var value = renamedSelection || list.value || selected, live = taskbarItems(state);
       renamedSelection = null;
       draft = draft.filter(function (k) { return live.indexOf(k) >= 0; });
@@ -5719,6 +5843,7 @@
     }
     ['earlier', 'later', 'first', 'last'].forEach(function (kind, n) {
       var b = actionButton(text('taskbar-' + kind, ['Move earlier', 'Move later', 'Move to beginning', 'Move to end'][n]), ['arrow-up', 'arrow-down', 'sort-up', 'sort-down'][n]);
+      b.setAttribute('data-words', 'taskbar-' + kind + '|' + ['Move earlier', 'Move later', 'Move to beginning', 'Move to end'][n]);
       b.addEventListener('click', function () {
         var key = list.value, shown = shownDraft().filter(function (id) { return (id.indexOf('pin:') === 0) === (key.indexOf('pin:') === 0); }), i = shown.indexOf(key);
         var target = kind === 'first' ? shown[0] : kind === 'last' ? shown[shown.length - 1] : shown[i + (kind === 'earlier' ? -1 : 1)];
@@ -5751,8 +5876,9 @@
       if (ownsFocus && anchor.isConnected && anchor.getClientRects().length) anchor.focus({ preventScroll: true });
     }
     var applyButton = actionButton(text('taskbar-apply', 'Apply order'), 'check', true);
+    applyButton.setAttribute('data-words', 'taskbar-apply|Apply order');
     applyButton.addEventListener('click', function () { if (!dock.isConnected || !taskbarReorderEnabled()) { close(); return; } draw(); var key = list.value, order = draft.slice(); close(); setTaskbarOrder(order, key, null); });
-    var cancel = actionButton(text('taskbar-cancel', 'Cancel'), 'close'); cancel.addEventListener('click', close);
+    var cancel = actionButton(text('taskbar-cancel', 'Cancel'), 'close'); cancel.setAttribute('data-words', 'taskbar-cancel|Cancel'); cancel.addEventListener('click', close);
     finishGroup.append(applyButton, cancel); panel.append(title, list, actions); document.body.appendChild(panel);
     taskbarArrangement = { dock: dock, refresh: draw, close: close, remap: function (from, to) { draft = draft.map(function (k) { return k === from ? to : k; }); if (list.value === from) renamedSelection = to; } };
     panel.addEventListener('toggle', function (e) { if (e.newState === 'closed') close(); });
@@ -6105,7 +6231,7 @@
   function navigationMark(tab) {
     var mark = document.createElement('span'); mark.className = 'glyph';
     mark.style.setProperty('--glyph', 'var(--glyph-' + (tab.classList.contains('minimized') ? 'ring' : 'circle') + ')');
-    mark.setAttribute('role', 'img'); mark.setAttribute('aria-label', tab.classList.contains('minimized') ? text('minimized', 'Minimized') : text('window-open', 'Open'));
+    mark.setAttribute('role', 'img'); mark.setAttribute('aria-label', tab.classList.contains('minimized') ? minimizedWord() : text('window-open', 'Open'));
     return mark;
   }
 
@@ -6152,10 +6278,13 @@
       if (pins) return navigationRows(tabs.filter(function (t) { return t.hasAttribute('data-win-pin'); }), owner);
       return navigationActions(dock);
     }
+    function panelName() { return pins ? text('taskbar-pinned', 'Pinned') : text('taskbar-windows', 'Windows'); }
     stackContext = { owner: owner, dock: dock, rows: rows };
     var r = owner.getBoundingClientRect();
     var panel = window.pudlMenu.openAt(Math.round(r.left), Math.round(r.top > innerHeight / 2 ? r.top - 4 : r.bottom + 4), rows(),
-      { owner: owner, 'for': owner, toggle: !!toggle, label: pins ? text('taskbar-pinned', 'Pinned') : text('taskbar-windows', 'Windows'), edges: { top: Math.round(r.top - 4), bottom: Math.round(r.bottom + 4) } });
+      { owner: owner, 'for': owner, toggle: !!toggle, label: panelName(), edges: { top: Math.round(r.top - 4), bottom: Math.round(r.bottom + 4) } });
+    /* The open list keeps its name up to date along with its rows. */
+    if (panel && stackContext) { stackContext.panel = panel; stackContext.label = panelName; }
     if (panel && last) { var choices = Array.from(panel.querySelectorAll(':scope > .menu-action:not([aria-disabled="true"])')); if (choices.length) choices[choices.length - 1].focus(); }
   }
 
@@ -6822,6 +6951,28 @@
     /* When pudl-regions.js swaps parts of the page, the new list rows and
        dock need marking and linking as the old ones were. */
     document.addEventListener('pudl:regions-swap', function () { apply(state); });
+
+    /* When the words change (window.pudlText.configure or refresh), the
+       title bars, buttons, tooltips, docks, status and taskbar are drawn
+       again with the new ones. The listener removes itself once its layer
+       has left the page. */
+    var textLayer = layer;
+    function onTextChange() {
+      if (layer !== textLayer || !textLayer.isConnected) { document.removeEventListener('pudl:text-change', onTextChange); return; }
+      apply(state); refreshTaskbar();
+      /* A window menu standing open is filled again, focus keeping its
+         place. */
+      state.open.forEach(function (key) {
+        var panel = document.getElementById('win-menu-' + key);
+        if (!panel || !panel.matches(':popover-open')) return;
+        var at = Array.prototype.indexOf.call(panel.querySelectorAll('button'), document.activeElement);
+        buildMenu(panel, key);
+        var again = at >= 0 && panel.querySelectorAll('button')[at];
+        if (again) again.focus({ preventScroll: true });
+      });
+      layer.querySelectorAll('.win-snap-panel').forEach(relabelSnap);
+    }
+    document.addEventListener('pudl:text-change', onTextChange);
 
     /* The script interface. Each function does exactly what the matching
        link or button does, the URL and history included, so a project never
