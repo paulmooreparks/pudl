@@ -483,7 +483,7 @@
         var ctl = asking = new AbortController();
         panel.textContent = '';
         rows = [];
-        note(function () { return words(host, 'searching', 'SearchingÃ¢â‚¬Â¦'); });
+        note(function () { return words(host, 'searching', 'Searching…'); });
         open();
         fetch(url, { signal: ctl.signal, credentials: 'same-origin', headers: { Accept: 'text/html' } }).then(function (res) {
           var type = res.headers.get('content-type') || '';

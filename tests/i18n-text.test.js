@@ -831,60 +831,163 @@ function expectedAssetHash(fileName) {
       const opts = Array.from({ length: 105 }, (_, i) => '<option value="v' + i + '">Item ' + i + '</option>').join('');
       const html = '<div id="host"><select class="form-select" id="c1" data-combo aria-label="Currency">' + opts + '</select>' +
         '<span class="combo" id="remote" data-combo-src="/tests/fixtures/i18n-combo-slow?q={q}"><input class="form-input" id="r-in" list="r-list" aria-label="Search remote"></span><datalist id="r-list"></datalist>' +
+        '<span class="form-select-wrap"><select class="form-select" id="r-sel" data-combo data-combo-src="/tests/fixtures/i18n-combo-slow?q={q}" data-combo-text-searching="Legacy loading\u2026" aria-label="Search remote select"><option value="init">Initial</option></select></span>' +
         '<span class="combo" id="tok" data-combo-tokens><input class="form-input" value="Alpha, Beta" aria-label="Tags"></span></div>';
-      let remoteFetches = 0, releaseRemote = null;
+      let remoteFetches = 0, releaseRemote = null, waitFetchResolve = null;
+      const expectFetch = () => new Promise((resolve, reject) => {
+        const timer = setTimeout(() => { waitFetchResolve = null; reject(new Error('Timed out waiting for remote combo fetch')); }, 5000);
+        waitFetchResolve = () => { clearTimeout(timer); waitFetchResolve = null; resolve(); };
+      });
       await p.route(/i18n-combo-slow/, route => {
         remoteFetches++;
-        releaseRemote = () => route.fulfill({ contentType: 'text/html', body: '<option value="ok">OK</option>' });
+        releaseRemote = () => route.fulfill({ contentType: 'text/html', body: '<option value="ab-ok">AB OK</option>' });
+        if (waitFetchResolve) waitFetchResolve();
       });
-      await load(html, ['combo']);
-      await p.waitForFunction(() => document.querySelector('.combo-open') && document.querySelector('.tokens .filter-chip-x'));
-      const def = await ev(() => ({
-        open: document.querySelector('.combo-open').getAttribute('aria-label'),
-        rm: document.querySelector('.tokens .filter-chip-x').getAttribute('aria-label')
-      }));
-      await configure({ combo: { open: 'Vorschläge anzeigen', remove: '{v} entfernen', more: '{n} weitere Einträge.', searching: 'Suche läuft…' } });
-      const cfg = await ev(() => ({
-        open: document.querySelector('.combo-open').getAttribute('aria-label'),
-        rm: document.querySelector('.tokens .filter-chip-x').getAttribute('aria-label')
-      }));
-      await ev(() => { document.getElementById('host').setAttribute('data-combo-text-open', 'Vorfahre öffnen'); pudlText.refresh(); });
-      const anc = await ev(() => document.querySelector('.combo-open').getAttribute('aria-label'));
-      check('combo opener and token remove button keep English defaults, update live and honor ancestor attribute',
-        def.open === 'Show the suggestions' && def.rm === 'Remove Alpha' &&
-        cfg.open === 'Vorschläge anzeigen' && cfg.rm === 'Alpha entfernen' && anc === 'Vorfahre öffnen', { def, cfg, anc });
-      /* Open local combo (>LIMIT) to inspect open "more" note live refresh and exact English reset. */
-      await p.click('.combo-open');
-      await p.waitForSelector('.combo-list:popover-open .combo-note');
-      const moreDe = await ev(() => document.querySelector('.combo-list:popover-open .combo-note').textContent.trim());
-      await configure(null);
-      const moreEn = await ev(() => document.querySelector('.combo-list:popover-open .combo-note').textContent.trim());
-      await p.keyboard.press('Escape');
-      check('open combo more note redraws live and resets to exact English on configure(null)',
-        /^\d+ weitere Einträge\.$/.test(moreDe) && /^\d+ more; type to narrow them\.$/.test(moreEn), { moreDe, moreEn });
-      /* Trigger stalled remote combo search: verify open searching note redraws in place with no second request and resets to exact baseline English bytes. */
-      await p.click('#r-in');
-      await p.keyboard.type('ab');
-      await p.waitForFunction(() => {
-        const panel = document.getElementById(document.getElementById('r-in').getAttribute('aria-controls'));
-        return !!(panel && panel.matches(':popover-open') && panel.querySelector('.combo-note'));
-      });
-      const remoteNote = () => ev(() => {
-        const panel = document.getElementById(document.getElementById('r-in').getAttribute('aria-controls'));
-        return panel && panel.querySelector('.combo-note') && panel.querySelector('.combo-note').textContent;
-      });
-      const searchEn1 = await remoteNote();
-      const fetchesBefore = remoteFetches;
-      await configure({ combo: { searching: 'Suche läuft…' } });
-      const searchDe = await remoteNote();
-      await configure(null);
-      const searchEn2 = await remoteNote();
-      const fetchesAfter = remoteFetches;
-      if (releaseRemote) await releaseRemote();
-      await p.unroute(/i18n-combo-slow/);
-      check('open combo searching note refreshes in place without restarting request and resets to exact baseline English',
-        fetchesBefore === 1 && fetchesAfter === 1 && searchDe === 'Suche läuft…' && searchEn2 === searchEn1 && searchEn1.startsWith('Searching'),
-        { fetchesBefore, fetchesAfter, searchEn1, searchDe, searchEn2 });
+      try {
+        await load(html, ['combo']);
+        await p.waitForFunction(() => document.querySelector('.combo-open') && document.querySelector('.tokens .filter-chip-x'));
+        const def = await ev(() => ({
+          open: document.querySelector('.combo-open').getAttribute('aria-label'),
+          rm: document.querySelector('.tokens .filter-chip-x').getAttribute('aria-label')
+        }));
+        await configure({ combo: { open: 'Vorschläge anzeigen', remove: '{v} entfernen', more: '{n} weitere Einträge.', searching: 'Suche läuft\u2026' } });
+        const cfg = await ev(() => ({
+          open: document.querySelector('.combo-open').getAttribute('aria-label'),
+          rm: document.querySelector('.tokens .filter-chip-x').getAttribute('aria-label')
+        }));
+        await ev(() => { document.getElementById('host').setAttribute('data-combo-text-open', 'Vorfahre öffnen'); pudlText.refresh(); });
+        const anc = await ev(() => document.querySelector('.combo-open').getAttribute('aria-label'));
+        check('combo opener and token remove button keep English defaults, update live and honor ancestor attribute',
+          def.open === 'Show the suggestions' && def.rm === 'Remove Alpha' &&
+          cfg.open === 'Vorschläge anzeigen' && cfg.rm === 'Alpha entfernen' && anc === 'Vorfahre öffnen', { def, cfg, anc });
+        /* Open local combo (>LIMIT) to inspect open "more" note live refresh and exact English reset. */
+        await p.click('.combo-open');
+        await p.waitForSelector('.combo-list:popover-open .combo-note');
+        const moreDe = await ev(() => document.querySelector('.combo-list:popover-open .combo-note').textContent.trim());
+        await configure(null);
+        const moreEn = await ev(() => document.querySelector('.combo-list:popover-open .combo-note').textContent.trim());
+        await p.keyboard.press('Escape');
+        check('open combo more note redraws live and resets to exact English on configure(null)',
+          /^\d+ weitere Einträge\.$/.test(moreDe) && /^\d+ more; type to narrow them\.$/.test(moreEn), { moreDe, moreEn });
+        /* Trigger stalled remote combo search: verify exact default "Searching…" (single U+2026) visible during pending query,
+           legacy attribute and registry precedence, live language change, and reset to exact default without extra requests. */
+        const noteState = inputSelector => ev(sel => {
+          const input = document.querySelector(sel);
+          const panel = input && document.getElementById(input.getAttribute('aria-controls'));
+          const note = panel && panel.querySelector('.combo-note');
+          const rect = note && note.getBoundingClientRect();
+          const style = note && getComputedStyle(note);
+          const text = note ? note.textContent : null;
+          return {
+            open: !!(panel && panel.matches(':popover-open')),
+            visible: !!(rect && rect.width > 0 && rect.height > 0 && style && style.display !== 'none' && style.visibility !== 'hidden'),
+            text,
+            codePoints: text ? Array.from(text).map(ch => ch.codePointAt(0)) : []
+          };
+        }, inputSelector);
+        const firstFetch = expectFetch();
+        await p.click('#r-in');
+        await p.keyboard.type('ab');
+        await Promise.all([
+          firstFetch,
+          p.waitForFunction(() => {
+            const panel = document.getElementById(document.getElementById('r-in').getAttribute('aria-controls'));
+            return !!(panel && panel.matches(':popover-open') && panel.querySelector('.combo-note'));
+          })
+        ]);
+        const searchDefault = await noteState('#r-in');
+        const fetchesBefore = remoteFetches;
+        await configure({ combo: { searching: 'Suche läuft\u2026' } });
+        const searchDe = await noteState('#r-in');
+        await ev(() => { document.getElementById('host').setAttribute('data-combo-text-searching', 'Ancestor searching\u2026'); pudlText.refresh(); });
+        const searchAncestor = await noteState('#r-in');
+        await ev(() => { document.getElementById('remote').setAttribute('data-combo-text-searching', 'Host searching\u2026'); pudlText.refresh(); });
+        const searchHost = await noteState('#r-in');
+        await ev(() => { document.getElementById('remote').setAttribute('data-combo-text-searching', ''); pudlText.refresh(); });
+        const searchEmptyHost = await noteState('#r-in');
+        await ev(() => {
+          document.getElementById('remote').removeAttribute('data-combo-text-searching');
+          document.getElementById('host').removeAttribute('data-combo-text-searching');
+          pudlText.refresh();
+        });
+        const searchRegistryRestored = await noteState('#r-in');
+        await configure(null);
+        const searchReset = await noteState('#r-in');
+        const fetchesAfter = remoteFetches;
+        if (releaseRemote) { const r = releaseRemote; releaseRemote = null; await r(); }
+        await p.waitForFunction(() => {
+          const panel = document.getElementById(document.getElementById('r-in').getAttribute('aria-controls'));
+          return !!(panel && panel.matches(':popover-open') && !panel.querySelector('.combo-note') && panel.querySelector('.combo-row'));
+        });
+        const resolvedRemote = await ev(() => {
+          const panel = document.getElementById(document.getElementById('r-in').getAttribute('aria-controls'));
+          return {
+            open: !!(panel && panel.matches(':popover-open')),
+            hasNote: !!(panel && panel.querySelector('.combo-note')),
+            rowText: panel && panel.querySelector('.combo-row') && panel.querySelector('.combo-row').textContent.trim()
+          };
+        });
+        await p.keyboard.press('Escape');
+        check('open combo searching note shows exact Searching… default during pending query, honors attribute/registry precedence, updates live, resets without extra requests, and resolves cleanly',
+          fetchesBefore === 1 && fetchesAfter === 1 && remoteFetches === 1 &&
+          searchDefault.open && searchDefault.visible && searchDefault.text === 'Searching\u2026' &&
+          searchDe.open && searchDe.visible && searchDe.text === 'Suche läuft\u2026' &&
+          searchAncestor.text === 'Ancestor searching\u2026' &&
+          searchHost.text === 'Host searching\u2026' &&
+          searchEmptyHost.text === 'Ancestor searching\u2026' &&
+          searchRegistryRestored.text === 'Suche läuft\u2026' &&
+          searchReset.open && searchReset.visible && searchReset.text === 'Searching\u2026' &&
+          resolvedRemote.open && !resolvedRemote.hasNote && /ab-ok/i.test(resolvedRemote.rowText || ''),
+          { fetchesBefore, fetchesAfter, remoteFetches, searchDefault, searchDe, searchAncestor, searchHost, searchEmptyHost, searchRegistryRestored, searchReset, resolvedRemote });
+        /* Searchable select carrying initial data-combo-text-searching beats active registry on first render, then follows registry and exact default on removal/reset without a second request. */
+        await configure({ combo: { searching: 'Registry searching\u2026' } });
+        const selInputSelector = '#r-sel-combo';
+        const secondFetch = expectFetch();
+        await p.click(selInputSelector);
+        await p.fill(selInputSelector, '');
+        await p.keyboard.type('ab');
+        await Promise.all([
+          secondFetch,
+          p.waitForFunction(sel => {
+            const input = document.querySelector(sel);
+            const panel = input && document.getElementById(input.getAttribute('aria-controls'));
+            return !!(panel && panel.matches(':popover-open') && panel.querySelector('.combo-note'));
+          }, selInputSelector)
+        ]);
+        const selLegacyInit = await noteState(selInputSelector);
+        const selFetchesBefore = remoteFetches;
+        await ev(() => { document.getElementById('r-sel').removeAttribute('data-combo-text-searching'); pudlText.refresh(); });
+        const selRegistry = await noteState(selInputSelector);
+        await configure(null);
+        const selDefault = await noteState(selInputSelector);
+        const selFetchesAfter = remoteFetches;
+        if (releaseRemote) { const r = releaseRemote; releaseRemote = null; await r(); }
+        await p.waitForFunction(sel => {
+          const input = document.querySelector(sel);
+          const panel = input && document.getElementById(input.getAttribute('aria-controls'));
+          return !!(panel && panel.matches(':popover-open') && !panel.querySelector('.combo-note') && panel.querySelector('.combo-row'));
+        }, selInputSelector);
+        const selResolved = await ev(sel => {
+          const input = document.querySelector(sel);
+          const panel = input && document.getElementById(input.getAttribute('aria-controls'));
+          return {
+            open: !!(panel && panel.matches(':popover-open')),
+            hasNote: !!(panel && panel.querySelector('.combo-note')),
+            rowText: panel && panel.querySelector('.combo-row') && panel.querySelector('.combo-row').textContent.trim()
+          };
+        }, selInputSelector);
+        await p.keyboard.press('Escape');
+        check('searchable select data-combo-text-searching beats active registry on initial pending query, falls back cleanly without extra requests, and resolves to an option',
+          selFetchesBefore === 2 && selFetchesAfter === 2 && remoteFetches === 2 &&
+          selLegacyInit.open && selLegacyInit.visible && selLegacyInit.text === 'Legacy loading\u2026' &&
+          selRegistry.text === 'Registry searching\u2026' &&
+          selDefault.text === 'Searching\u2026' &&
+          selResolved.open && !selResolved.hasNote && /AB OK/.test(selResolved.rowText || ''),
+          { selFetchesBefore, selFetchesAfter, remoteFetches, selLegacyInit, selRegistry, selDefault, selResolved });
+      } finally {
+        if (releaseRemote) { const r = releaseRemote; releaseRemote = null; await r().catch(() => {}); }
+        await p.unroute(/i18n-combo-slow/);
+      }
     });
 
     /* ---- Applet scope: split into independent checks so no failure suppresses later checks */
@@ -1736,13 +1839,13 @@ function expectedAssetHash(fileName) {
     });
 
     /* ---- Confirm served assets match distribution mode -------------- */
-    const assetChecks = ['pudl.css', 'pudl-menu.js', 'pudl-menubar.js', 'pudl-toolbar.js', 'pudl-windows.js'].map(name => ({
+    const assetChecks = ['pudl.css', 'pudl-combo.js', 'pudl-menu.js', 'pudl-menubar.js', 'pudl-toolbar.js', 'pudl-windows.js'].map(name => ({
       name,
       expected: expectedAssetHash(name),
       actual: servedScripts[name] || null
     }));
     console.log('INFO assets mode=' + (process.env.PUDL_MIN === '1' ? 'min' : 'readable') + ' ' + assetChecks.map(a => a.name + '=' + (a.actual ? a.actual.slice(0, 8) : 'none')).join(' '));
-    check('served pudl.css, pudl-menu, pudl-menubar, pudl-toolbar and pudl-windows assets match expected distribution',
+    check('served pudl.css, pudl-combo, pudl-menu, pudl-menubar, pudl-toolbar and pudl-windows assets match expected distribution',
       assetChecks.every(a => a.actual && a.actual === a.expected), assetChecks);
   } finally {
     await b.close();
