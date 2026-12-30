@@ -117,6 +117,61 @@
    a meter or a number field's input. (0.74.0) */
 (function () {
   'use strict';
+
+  /* Shared text registry (0.117.0): every script that has words of its own
+     carries this same block, and the first to load defines window.pudlText
+     for the rest. configure() takes a function (scope, key, vars, fallback,
+     element) or a plain object, table[scope][key], whose values may nest. */
+  if (!window.pudlText) (function () {
+    var source = null;
+    function str(v) { return typeof v === 'string' && v !== '' ? v : null; }
+    function fromTable(scope, key) {
+      var node = source && source[scope];
+      var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+      for (var i = 0; i < path.length; i++) {
+        if (!node || typeof node !== 'object' || !Object.prototype.hasOwnProperty.call(node, path[i])) return null;
+        node = node[path[i]];
+      }
+      return str(node);
+    }
+    function fromAttributes(el, names) {
+      if (!el || !el.closest) return null;
+      /* The names are read attribute by attribute rather than put in a
+         selector, since a key may hold any text, and an empty attribute
+         does not hide a value set further up. */
+      for (var i = 0; i < names.length; i++) {
+        for (var node = el; node && node.getAttribute; node = node.parentElement) {
+          var v = str(node.getAttribute(names[i]));
+          if (v) return v;
+        }
+      }
+      return null;
+    }
+    var api = window.pudlText = {
+      configure: function (next) {
+        source = typeof next === 'function' || (next && typeof next === 'object') ? next : null;
+        api.refresh();
+      },
+      /* The words for scope and key, nearest first: a data-<scope>-text-<key>
+         attribute (or one of the extra attribute names) on the element or an
+         ancestor, then the configured words, then the fallback. key may be an
+         array for a nested table entry, as ['groups', 'Edit']. */
+      resolve: function (scope, key, fallback, vars, element, attributes) {
+        var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+        var names = (attributes || []).concat(['data-' + scope + '-text-' + path.join('-')]);
+        var out = fromAttributes(element, names);
+        if (!out && typeof source === 'function') {
+          try { out = str(source(scope, path.length > 1 ? path.join('.') : path[0], vars, fallback, element)); } catch (err) { out = null; }
+        } else if (!out) out = fromTable(scope, key);
+        if (out === null) out = fallback;
+        if (vars && typeof out === 'string' && out.indexOf('{') >= 0) {
+          out = out.replace(/\{([\w-]+)\}/g, function (m, name) { return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m; });
+        }
+        return out;
+      },
+      refresh: function () { document.dispatchEvent(new CustomEvent('pudl:text-change')); }
+    };
+  })();
   /* Queued timers report to pudl-settle.js when the page loaded it first,
      so pudlSettled() knows when this script has finished (docs/SETTLED.md).
      Without it these are the browser's own. */
@@ -128,10 +183,29 @@
      type, so ١٢ and ２２ are read as 12 and 22. */
   var ZEROS = [0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xDE6, 0xE50, 0xED0, 0xF20, 0x1040, 0x17E0, 0x1810, 0xFF10];
 
+  /* The words for a number or password field: the kind's own scope first,
+     then the shared 'fields' scope as fields['number-' + name] and fields[name]. */
   function words(el, kind, name, fallback) {
-    var attr = 'data-' + kind + '-text-' + name;
-    var host = el.closest('[' + attr + ']');
-    return (host && host.getAttribute(attr)) || fallback;
+    var text = window.pudlText;
+    var out = text.resolve(kind, name, null, null, el);
+    if (out === null) out = text.resolve('fields', kind + '-' + name, null, null, el);
+    if (out === null) out = text.resolve('fields', name, null, null, el);
+    return out === null ? fallback : out;
+  }
+
+  /* Labels that stay on the page are written again when the words change.
+     A field that has left the page drops out of the list. */
+  var live = [];
+  document.addEventListener('pudl:text-change', function () {
+    live = live.filter(function (entry) {
+      if (!entry.input.isConnected) return false;
+      entry.fn();
+      return true;
+    });
+  });
+  function relabel(input, fn) {
+    fn();
+    live.push({ input: input, fn: fn });
   }
 
   function fire(el) {
@@ -338,7 +412,7 @@
       b.className = 'icon-btn number-step number-' + kind;
       b.tabIndex = -1;
       b.setAttribute('data-toolbar-skip', '');
-      b.setAttribute('aria-label', words(input, 'number', kind, fallback));
+      relabel(input, function () { b.setAttribute('aria-label', words(input, 'number', kind, fallback)); });
       b.setAttribute('aria-controls', field.id);
       return b;
     }
@@ -539,13 +613,13 @@
        and its pressed state says whether it is on, as the ARIA practices
        ask: a name that changed as well would be heard as "Hide, pressed".
        What the eye reads, the word or the glyph, follows the state. */
-    key.setAttribute('aria-label', words(input, 'password', 'show-label', 'Show the password'));
+    relabel(input, function () { key.setAttribute('aria-label', words(input, 'password', 'show-label', 'Show the password')); });
     function label() {
       var showing = input.type === 'text';
       key.setAttribute('aria-pressed', showing ? 'true' : 'false');
       if (!glyph) key.textContent = showing ? words(input, 'password', 'hide', 'Hide') : words(input, 'password', 'show', 'Show');
     }
-    label();
+    relabel(input, label);
 
     /* A press keeps focus in the field, where it was there, and the
        caret and selection where they were. */

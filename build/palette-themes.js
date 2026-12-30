@@ -42,12 +42,26 @@ function compile(id) {
   }
   return css + '}\n';
 }
+/* The host-readable list of the palettes. Standard is the root with no
+   companion palette, so it has no stylesheet. */
+function catalogue() {
+  const palettes = [{ id: 'standard', label: 'Standard', stylesheet: null }].concat(ids.map(id => ({
+    id,
+    label: JSON.parse(fs.readFileSync(path.join(root, 'themes', id + '.json'), 'utf8')).name,
+    stylesheet: 'pudl-theme-' + id + '.css'
+  })));
+  if (new Set(palettes.map(p => p.id)).size !== palettes.length) throw new Error('Palette ids must be unique');
+  for (const { id, label } of palettes) if (typeof label !== 'string' || !label.trim()) throw new Error('Palette ' + id + ' has no name');
+  return JSON.stringify({ version: 1, palettes }, null, 2) + '\n';
+}
 if (require.main === module) {
-  for (const id of ids) {
-    const file = path.join(root, 'dist', 'pudl-theme-' + id + '.css'), css = compile(id);
-    if (process.argv.includes('--check')) { if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== css) throw new Error(file + ' is stale'); }
-    else fs.writeFileSync(file, css);
-  }
+  const output = (name, text) => {
+    const file = path.join(root, 'dist', name);
+    if (process.argv.includes('--check')) { if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) throw new Error(file + ' is stale'); }
+    else fs.writeFileSync(file, text);
+  };
+  for (const id of ids) output('pudl-theme-' + id + '.css', compile(id));
+  output('pudl-palettes.json', catalogue());
   console.log('Companion palette themes ' + (process.argv.includes('--check') ? 'checked' : 'generated'));
 }
-module.exports = { ids, palette, compile, contrast };
+module.exports = { ids, palette, compile, catalogue, contrast };

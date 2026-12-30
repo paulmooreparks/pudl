@@ -29,6 +29,61 @@
 (function () {
   'use strict';
 
+  /* Shared text registry (0.117.0): every script that has words of its own
+     carries this same block, and the first to load defines window.pudlText
+     for the rest. configure() takes a function (scope, key, vars, fallback,
+     element) or a plain object, table[scope][key], whose values may nest. */
+  if (!window.pudlText) (function () {
+    var source = null;
+    function str(v) { return typeof v === 'string' && v !== '' ? v : null; }
+    function fromTable(scope, key) {
+      var node = source && source[scope];
+      var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+      for (var i = 0; i < path.length; i++) {
+        if (!node || typeof node !== 'object' || !Object.prototype.hasOwnProperty.call(node, path[i])) return null;
+        node = node[path[i]];
+      }
+      return str(node);
+    }
+    function fromAttributes(el, names) {
+      if (!el || !el.closest) return null;
+      /* The names are read attribute by attribute rather than put in a
+         selector, since a key may hold any text, and an empty attribute
+         does not hide a value set further up. */
+      for (var i = 0; i < names.length; i++) {
+        for (var node = el; node && node.getAttribute; node = node.parentElement) {
+          var v = str(node.getAttribute(names[i]));
+          if (v) return v;
+        }
+      }
+      return null;
+    }
+    var api = window.pudlText = {
+      configure: function (next) {
+        source = typeof next === 'function' || (next && typeof next === 'object') ? next : null;
+        api.refresh();
+      },
+      /* The words for scope and key, nearest first: a data-<scope>-text-<key>
+         attribute (or one of the extra attribute names) on the element or an
+         ancestor, then the configured words, then the fallback. key may be an
+         array for a nested table entry, as ['groups', 'Edit']. */
+      resolve: function (scope, key, fallback, vars, element, attributes) {
+        var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+        var names = (attributes || []).concat(['data-' + scope + '-text-' + path.join('-')]);
+        var out = fromAttributes(element, names);
+        if (!out && typeof source === 'function') {
+          try { out = str(source(scope, path.length > 1 ? path.join('.') : path[0], vars, fallback, element)); } catch (err) { out = null; }
+        } else if (!out) out = fromTable(scope, key);
+        if (out === null) out = fallback;
+        if (vars && typeof out === 'string' && out.indexOf('{') >= 0) {
+          out = out.replace(/\{([\w-]+)\}/g, function (m, name) { return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m; });
+        }
+        return out;
+      },
+      refresh: function () { document.dispatchEvent(new CustomEvent('pudl:text-change')); }
+    };
+  })();
+
   var TYPE_RESET = 700;   // ms after which typed letters start a new search
   var uid = 0;
   var typed = '', typedAt = 0;
@@ -132,7 +187,7 @@
       return;
     }
     var open = a.getAttribute('aria-expanded') === 'true';
-    var words = tree.getAttribute(open ? 'data-tree-text-collapse' : 'data-tree-text-expand') || (open ? 'Collapse' : 'Expand');
+    var words = window.pudlText.resolve('tree', open ? 'collapse' : 'expand', open ? 'Collapse' : 'Expand', null, tree);
     var name = a.getAttribute('data-tree-label') || Array.prototype.filter.call(a.childNodes, function (n) { return n !== mark; }).map(function (n) { return n.textContent; }).join('').replace(/\s+/g, ' ').trim();
     mark.removeAttribute('aria-hidden');
     attr(mark, 'role', 'button');
@@ -140,6 +195,13 @@
     attr(mark, 'aria-expanded', String(open));
     attr(mark, 'aria-label', words + (name ? ' ' + name : ''));
   }
+
+  /* The toggle buttons of every tree on the page take the new words. */
+  document.addEventListener('pudl:text-change', function () {
+    Array.prototype.forEach.call(document.querySelectorAll('.tree.tree-ready'), function (tree) {
+      nodes(tree).forEach(function (a) { nameToggle(tree, a); });
+    });
+  });
 
   function toggle(a, open) {
     if (!a.hasAttribute('aria-expanded') || (a.getAttribute('aria-expanded') === 'true') === open) return;

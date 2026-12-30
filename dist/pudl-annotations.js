@@ -2,6 +2,61 @@
    content, permissions and persistence. All ranges belong to this document. */
 (function () {
   'use strict';
+
+  /* Shared text registry (0.117.0): every script that has words of its own
+     carries this same block, and the first to load defines window.pudlText
+     for the rest. configure() takes a function (scope, key, vars, fallback,
+     element) or a plain object, table[scope][key], whose values may nest. */
+  if (!window.pudlText) (function () {
+    var source = null;
+    function str(v) { return typeof v === 'string' && v !== '' ? v : null; }
+    function fromTable(scope, key) {
+      var node = source && source[scope];
+      var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+      for (var i = 0; i < path.length; i++) {
+        if (!node || typeof node !== 'object' || !Object.prototype.hasOwnProperty.call(node, path[i])) return null;
+        node = node[path[i]];
+      }
+      return str(node);
+    }
+    function fromAttributes(el, names) {
+      if (!el || !el.closest) return null;
+      /* The names are read attribute by attribute rather than put in a
+         selector, since a key may hold any text, and an empty attribute
+         does not hide a value set further up. */
+      for (var i = 0; i < names.length; i++) {
+        for (var node = el; node && node.getAttribute; node = node.parentElement) {
+          var v = str(node.getAttribute(names[i]));
+          if (v) return v;
+        }
+      }
+      return null;
+    }
+    var api = window.pudlText = {
+      configure: function (next) {
+        source = typeof next === 'function' || (next && typeof next === 'object') ? next : null;
+        api.refresh();
+      },
+      /* The words for scope and key, nearest first: a data-<scope>-text-<key>
+         attribute (or one of the extra attribute names) on the element or an
+         ancestor, then the configured words, then the fallback. key may be an
+         array for a nested table entry, as ['groups', 'Edit']. */
+      resolve: function (scope, key, fallback, vars, element, attributes) {
+        var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+        var names = (attributes || []).concat(['data-' + scope + '-text-' + path.join('-')]);
+        var out = fromAttributes(element, names);
+        if (!out && typeof source === 'function') {
+          try { out = str(source(scope, path.length > 1 ? path.join('.') : path[0], vars, fallback, element)); } catch (err) { out = null; }
+        } else if (!out) out = fromTable(scope, key);
+        if (out === null) out = fallback;
+        if (vars && typeof out === 'string' && out.indexOf('{') >= 0) {
+          out = out.replace(/\{([\w-]+)\}/g, function (m, name) { return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m; });
+        }
+        return out;
+      },
+      refresh: function () { document.dispatchEvent(new CustomEvent('pudl:text-change')); }
+    };
+  })();
   /* Queued frames and resize deliveries report to pudl-settle.js when the
      page loaded it first, so pudlSettled() knows when this script has
      finished (docs/SETTLED.md). Without it these are the browser's own. */
@@ -120,10 +175,10 @@
     container.querySelectorAll('.margin-note').forEach(function (note, i) {
       var marker = document.createElement('button');
       marker.type = 'button'; marker.className = 'btn btn-sm note-marker'; marker.textContent = String(i + 1);
-      marker.setAttribute('aria-label', note.getAttribute('data-note-label') || 'Note ' + (i + 1));
+      marker.setAttribute('aria-label', noteName(note, i));
       var back = document.createElement('button');
       back.type = 'button'; back.className = 'btn btn-sm note-back';
-      back.textContent = container.getAttribute('data-notes-back-text') || 'Show passage';
+      back.textContent = backWords(container);
       note.appendChild(back); container.appendChild(marker);
       marker.addEventListener('click', function () { focus(note); });
       back.addEventListener('click', function () {
@@ -138,6 +193,21 @@
     state.items.forEach(function (item) { state.resize.observe(item.note); });
     notes.set(container, state); layoutNotes(state);
   }
+  function noteName(note, i) {
+    return note.getAttribute('data-note-label') || window.pudlText.resolve('notes', 'note', 'Note {n}', { n: i + 1 }, note);
+  }
+  function backWords(container) {
+    return window.pudlText.resolve('notes', 'back', 'Show passage', null, container, ['data-notes-back-text']);
+  }
+  /* The note markers and Show passage buttons are written again when the page's words change. */
+  document.addEventListener('pudl:text-change', function () {
+    notes.forEach(function (state, container) {
+      state.items.forEach(function (item, i) {
+        item.marker.setAttribute('aria-label', noteName(item.note, i));
+        item.back.textContent = backWords(container);
+      });
+    });
+  });
   function enhance(root) {
     root = root || document;
     if (root.matches && root.matches('[data-selection-actions]')) selectionActions(root);

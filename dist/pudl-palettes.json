@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "palettes": [
+    {
+      "id": "standard",
+      "label": "Standard",
+      "stylesheet": null
+    },
+    {
+      "id": "bevel",
+      "label": "Bevel",
+      "stylesheet": "pudl-theme-bevel.css"
+    },
+    {
+      "id": "gel",
+      "label": "Gel",
+      "stylesheet": "pudl-theme-gel.css"
+    },
+    {
+      "id": "glaze",
+      "label": "Glaze",
+      "stylesheet": "pudl-theme-glaze.css"
+    }
+  ]
+}

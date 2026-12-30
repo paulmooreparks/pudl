@@ -69,6 +69,60 @@
    Mod+S, meaning Ctrl, or Command on a Mac. */
 (function () {
   'use strict';
+  /* Shared text registry (0.117.0): every script that has words of its own
+     carries this same block, and the first to load defines window.pudlText
+     for the rest. configure() takes a function (scope, key, vars, fallback,
+     element) or a plain object, table[scope][key], whose values may nest. */
+  if (!window.pudlText) (function () {
+    var source = null;
+    function str(v) { return typeof v === 'string' && v !== '' ? v : null; }
+    function fromTable(scope, key) {
+      var node = source && source[scope];
+      var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+      for (var i = 0; i < path.length; i++) {
+        if (!node || typeof node !== 'object' || !Object.prototype.hasOwnProperty.call(node, path[i])) return null;
+        node = node[path[i]];
+      }
+      return str(node);
+    }
+    function fromAttributes(el, names) {
+      if (!el || !el.closest) return null;
+      /* The names are read attribute by attribute rather than put in a
+         selector, since a key may hold any text, and an empty attribute
+         does not hide a value set further up. */
+      for (var i = 0; i < names.length; i++) {
+        for (var node = el; node && node.getAttribute; node = node.parentElement) {
+          var v = str(node.getAttribute(names[i]));
+          if (v) return v;
+        }
+      }
+      return null;
+    }
+    var api = window.pudlText = {
+      configure: function (next) {
+        source = typeof next === 'function' || (next && typeof next === 'object') ? next : null;
+        api.refresh();
+      },
+      /* The words for scope and key, nearest first: a data-<scope>-text-<key>
+         attribute (or one of the extra attribute names) on the element or an
+         ancestor, then the configured words, then the fallback. key may be an
+         array for a nested table entry, as ['groups', 'Edit']. */
+      resolve: function (scope, key, fallback, vars, element, attributes) {
+        var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+        var names = (attributes || []).concat(['data-' + scope + '-text-' + path.join('-')]);
+        var out = fromAttributes(element, names);
+        if (!out && typeof source === 'function') {
+          try { out = str(source(scope, path.length > 1 ? path.join('.') : path[0], vars, fallback, element)); } catch (err) { out = null; }
+        } else if (!out) out = fromTable(scope, key);
+        if (out === null) out = fallback;
+        if (vars && typeof out === 'string' && out.indexOf('{') >= 0) {
+          out = out.replace(/\{([\w-]+)\}/g, function (m, name) { return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m; });
+        }
+        return out;
+      },
+      refresh: function () { document.dispatchEvent(new CustomEvent('pudl:text-change')); }
+    };
+  })();
   /* Queued frames and resize deliveries report to pudl-settle.js when the
      page loaded it first, so pudlSettled() knows when this script has
      finished (docs/SETTLED.md). Without it these are the browser's own. */
@@ -158,7 +212,24 @@
 
   var collapsed = false, level = 0, needed = 0, uid = 0, warned = {};
 
-  function text(name, fallback) { return (bar && bar.getAttribute('data-menubar-text-' + name)) || fallback; }
+  function text(name, fallback) { return window.pudlText.resolve('menubar', name, fallback, null, bar); }
+
+  /* The ribbon toggle's words: while the ribbon is on, the ribbon-off words
+     if any are given, else the one wording for both states. */
+  function ribbonWords() {
+    var off = ribbonOn ? text('ribbon-off', '') : '';
+    return off || text('ribbon', 'Show as ribbon');
+  }
+  function syncRibbonText() {
+    if (ribbonToggle) {
+      var words = ribbonWords(), w = ribbonToggle.querySelector('.toolbar-words');
+      ribbonToggle.setAttribute('aria-label', words);
+      ribbonToggle.setAttribute('data-tooltip', words);
+      if (w && w.textContent !== words) w.textContent = words;
+    }
+    var chooser = ribbonRow && ribbonRow.querySelector('.menubar-ribbon-tabs');
+    if (chooser && chooser.textContent !== text('ribbon-tabs', 'Ribbon tabs')) chooser.textContent = text('ribbon-tabs', 'Ribbon tabs');
+  }
 
   function warn(msg) {
     if (warned[msg]) return;
@@ -601,7 +672,7 @@
     windows.forEach(function (w, i) {
       var title = w.node.querySelector('.win-title');
       var detail = (w.node.getAttribute('data-win-detail') || '').trim();
-      var layer = document.querySelector('[data-win-layer]'), sep = (layer && layer.getAttribute('data-win-text-title-sep')) || ' · ';
+      var layer = document.querySelector('[data-win-layer]'), sep = window.pudlText.resolve('win', 'title-sep', ' · ', null, layer);
       var item = { label: (i + 1) + '. ' + (title ? title.textContent.trim() : w.key) + (detail ? sep + detail : ''), checked: w.key === st.top && !st.min[w.key], run: function () {
         if (w.node.isConnected && document.querySelector('.win[data-win="' + CSS.escape(w.key) + '"]') === w.node) api.raise(w.key);
       } };
@@ -1051,6 +1122,7 @@
      bar collapses or opens out, or the page's regions or policy change. */
   function render(force) {
     if (!bar) return;
+    syncRibbonText();
     var previous = openTitle && panel && panel.matches(':popover-open') ? openTitle._menu : null;
     var previousSource = frontSrc;
     var panelFocus = panel && panel.contains(document.activeElement);
@@ -1169,6 +1241,11 @@
   function fit() {
     if (!fitStale) return;
     fitStale = false;
+    releaseWraps();
+    /* Watched whether shown or not, so a hidden toolbar's return is seen. */
+    if (bar.parentNode && bar.parentNode.classList.contains('topbar')) {
+      Array.prototype.forEach.call(bar.parentNode.children, function (k) { if (wrappedToolbar(k)) watchWrap(k); });
+    }
     built.classList.remove('menubar-collapsed', 'menubar-pins-collapsed', 'menubar-title-glyphs');
     /* The bar is measured in the shape it is in, folded or unfolded. Then,
        in order, Show as ribbon gives way to its glyph alone, unless the bar
@@ -1234,9 +1311,36 @@
      ribbon takes its order from data-menubar-ribbon-fold-order on the bar,
      and data-menubar-ribbon-words is the same as none. Everything else in
      the topbar keeps its width. */
+  /* A .topbar-chrome whose only child is a folding toolbar gives room as
+     that toolbar does. pudl.css keeps such a topbar to one line too. */
+  function wrappedToolbar(k) {
+    if (!k || !k.classList || !k.classList.contains('topbar-chrome') || k.children.length !== 1) return null;
+    var t = k.firstElementChild;
+    return t.matches('.toolbar[data-toolbar-fold].toolbar-fold-ready') ? t : null;
+  }
+
+  /* The same, only while the toolbar is shown. */
+  function nestedToolbar(k) {
+    var t = wrappedToolbar(k);
+    return t && !t.hidden && t.getClientRects().length ? t : null;
+  }
+
+  /* The wrappers sized here, given back before each measuring, so one whose
+     toolbar has gone or is hidden is not left at its old width. A width the
+     page has set since is the page's. */
+  var sizedWraps = [];
+  function releaseWraps() {
+    sizedWraps.forEach(function (k) {
+      if (k.style.flexBasis === k.__pudlBasis) k.style.flexBasis = '';
+      if (k.style.flexGrow === '0') k.style.flexGrow = '';
+      if (k.style.flexShrink === '1') k.style.flexShrink = '';
+    });
+    sizedWraps = [];
+  }
+
   function sharesRoom(top) {
     return Array.prototype.some.call(top.children, function (k) {
-      return k !== bar && (k === ribbonToggle || k.hasAttribute('data-fold-order') || k.matches('.toolbar[data-toolbar-fold]'));
+      return k !== bar && (k === ribbonToggle || k.hasAttribute('data-fold-order') || k.matches('.toolbar[data-toolbar-fold]') || !!nestedToolbar(k));
     });
   }
 
@@ -1248,6 +1352,8 @@
 
   /* Shares the topbar's room, sizes each thing that folds, and says how
      much the bar has. */
+  var watchWrap = function () {};
+
   function arrange(top, full, low) {
     var kids = Array.prototype.filter.call(top.children, function (k) { return !k.hidden && k.getClientRects().length && getComputedStyle(k).position !== 'absolute'; });
     var parts = [];
@@ -1264,6 +1370,19 @@
         var most = parseFloat(getComputedStyle(k).getPropertyValue('--toolbar-most'));
         var least = parseFloat(getComputedStyle(k).getPropertyValue('--toolbar-least'));
         if (!isNaN(most) && !isNaN(least)) p = { full: most, low: Math.min(least, most), order: orderOf(k.getAttribute('data-fold-order'), 200) };
+      } else if (nestedToolbar(k) && !(k.style.flexBasis || k.style.flexGrow || k.style.flexShrink)) {
+        /* A flex the page set on the wrapper is left as the page's. */
+        var t = nestedToolbar(k), ts = getComputedStyle(t), ks = getComputedStyle(k);
+        var tMost = parseFloat(ts.getPropertyValue('--toolbar-most'));
+        var tLeast = parseFloat(ts.getPropertyValue('--toolbar-least'));
+        var tCompact = parseFloat(ts.getPropertyValue('--toolbar-compact'));
+        if (!isNaN(tMost) && !isNaN(tLeast)) {
+          var rest = [ks.paddingLeft, ks.paddingRight, ks.borderLeftWidth, ks.borderRightWidth, ts.marginLeft, ts.marginRight]
+            .reduce(function (sum, v) { return sum + (parseFloat(v) || 0); }, 0);
+          var order = k.hasAttribute('data-fold-order') ? k.getAttribute('data-fold-order') : t.getAttribute('data-fold-order');
+          p = { full: rest + tMost, low: rest + Math.min(tLeast, tMost), order: orderOf(order, 200), wrap: true };
+          p.floor = isNaN(tCompact) ? p.low : rest + Math.min(tCompact, tLeast, tMost);
+        }
       }
       if (p && p.order != null) { p.el = k; p.i = i; parts.push(p); }
     });
@@ -1287,11 +1406,20 @@
       p.size = p.full - give;
       deficit -= give;
     });
+    /* Only once everything else has given way does a nested toolbar give up
+       the words of its More button. */
+    parts.forEach(function (p) {
+      if (p.floor === undefined || deficit <= 0.5) return;
+      var give = Math.min(deficit, p.size - p.floor);
+      p.size -= give;
+      deficit -= give;
+    });
     var room = full;
     parts.forEach(function (p) {
       if (p.el === ribbonToggle) { p.el.classList.toggle('menubar-ribbon-toggle-glyph', p.size < p.full); return; }
       var size = p.size < p.full ? Math.floor(p.size) : Math.ceil(p.full);
-      p.el.style.flex = '0 0 ' + size + 'px';
+      p.el.style.flex = (p.wrap ? '0 1 ' : '0 0 ') + size + 'px';
+      if (p.wrap) { p.el.__pudlBasis = p.el.style.flexBasis; sizedWraps.push(p.el); }
       if (p.el === bar) room = size;
     });
     return room;
@@ -1433,7 +1561,7 @@
       }
       group.entries.forEach(function (e) {
         var t = e.title;
-        if (e.menu.kind === 'host' && t.id === 'site' && bar.hasAttribute('data-menubar-launcher')) list.push({ id: t.id, label: (bar.getAttribute('data-menubar-launcher-label') || '').trim() || 'Open launcher', glyph: 'app', run: function () { requestLauncher(launcherControl, true, 'first'); } });
+        if (e.menu.kind === 'host' && t.id === 'site' && bar.hasAttribute('data-menubar-launcher')) list.push({ id: t.id, label: (bar.getAttribute('data-menubar-launcher-label') || '').trim() || text('open-launcher', 'Open launcher'), glyph: 'app', run: function () { requestLauncher(launcherControl, true, 'first'); } });
         else list.push({ id: t.id, label: t.label, items: displayItems(e.menu, t, menus), letter: t.letter, _title: t });
       });
     });
@@ -1921,6 +2049,7 @@
     var w = el('span', 'toolbar-words');
     w.textContent = text('ribbon', 'Show as ribbon');
     ribbonToggle.append(g, w);
+    syncRibbonText();
     ribbonToggle.addEventListener('click', function () { setRibbon(!ribbonOn, true); });
     var slot = document.querySelector('[data-menubar-ribbon-slot]');
     (slot || top || bar.parentNode).appendChild(ribbonToggle);
@@ -1943,11 +2072,13 @@
     try { kept = localStorage.getItem(ribbonKey()); } catch (err) { /* not kept */ }
     ribbonOn = kept === 'ribbon';
     ribbonToggle.setAttribute('aria-pressed', ribbonOn ? 'true' : 'false');
+    syncRibbonText();
   }
 
   function setRibbon(on, remember) {
     ribbonOn = on;
     if (ribbonToggle) ribbonToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+    syncRibbonText();
     if (remember) { try { localStorage.setItem(ribbonKey(), on ? 'ribbon' : 'menus'); } catch (err) { /* not kept */ } }
     closeAll(false);
     render(true);
@@ -2410,6 +2541,13 @@
       if (launcherControl && !ribbonActive()) launcherControl.setAttribute('aria-expanded', String(e.newState === 'open'));
       built.querySelectorAll('.menubar-menu:first-child > .menubar-glyph').forEach(function (glyph) { glyph.setAttribute('aria-expanded', String(e.newState === 'open')); });
     });
+    /* New words (pudlText.configure or refresh) redraw the bar with them,
+       and bring the ribbon toggle, its tabs button and the launcher button
+       to them. */
+    document.addEventListener('pudl:text-change', function () {
+      syncRibbonText();
+      render(true);
+    });
     document.addEventListener('pudl:windows-change', soon);
     document.addEventListener('pudl:window-title', function () { render(); });
     document.addEventListener('pudl:commands-change', function () { render(); });
@@ -2464,11 +2602,28 @@
     if (top) {
       direction.observe(top, { attributes: true, attributeFilter: ['dir'] });
       if (ro) ro.observe(top);
+      /* A nested toolbar removed, hidden or disconnected, or its wrapper
+         removed, shares the room again. */
+      var wraps = new MutationObserver(function (records) {
+        if (records.some(function (r) {
+          if (r.type === 'childList') return true;
+          if (r.attributeName === 'class') return /(^|\s)toolbar-fold-ready(\s|$)/.test(r.oldValue || '') !== r.target.classList.contains('toolbar-fold-ready');
+          return true;
+        })) refit();
+      });
+      watchWrap = function (k) {
+        wraps.observe(k, { childList: true, subtree: false, attributes: true, attributeFilter: ['hidden', 'data-fold-order'] });
+        wraps.observe(k.firstElementChild, { attributes: true, attributeOldValue: true, attributeFilter: ['hidden', 'class'] });
+      };
+      new MutationObserver(function (records) {
+        var chrome = function (n) { return !!n.classList && n.classList.contains('topbar-chrome'); };
+        if (records.some(function (r) { return Array.prototype.some.call(r.addedNodes, chrome) || Array.prototype.some.call(r.removedNodes, chrome); })) refit();
+      }).observe(top, { childList: true });
       top.addEventListener('pudl:toolbar-fit', function (e) {
         var k = e.target;
-        if (k.parentNode !== top) return;
+        if (k.parentNode !== top && !(k.parentNode && k.parentNode.parentNode === top && nestedToolbar(k.parentNode))) return;
         var cs = getComputedStyle(k);
-        var sig = cs.getPropertyValue('--toolbar-most') + '/' + cs.getPropertyValue('--toolbar-least');
+        var sig = cs.getPropertyValue('--toolbar-most') + '/' + cs.getPropertyValue('--toolbar-least') + '/' + cs.getPropertyValue('--toolbar-compact');
         if (sig === k.__foldSig) return;
         k.__foldSig = sig;
         refit();

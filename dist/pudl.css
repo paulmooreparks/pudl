@@ -1,6 +1,6 @@
 /* ==========================================================================
    PUDL, the Pleasantly Usable Design Language (pronounced "puddle").
-   Version 0.116.6.
+   Version 0.117.0.
 
    PUDL gives every affordance one visual representation, so that somebody
    who has learned it once can use any application built with it on sight.
@@ -740,7 +740,8 @@ table, input, select, textarea, time, data, output, code, kbd, samp, .num,
 .topbar > .menubar-ribbon-toggle:last-child { margin-inline-end: 0; }
 /* A topbar holding a menu bar that folds itself keeps to one line, so the
    bar, not the topbar's wrapping, decides what gives way. */
-.topbar:has(> [data-menubar].menubar-ready):has(> :is([data-fold-order], .toolbar-fold-ready, [data-menubar-ribbon])) { flex-wrap: nowrap; }
+.topbar:has(> [data-menubar].menubar-ready):has(> :is([data-fold-order], .toolbar-fold-ready, [data-menubar-ribbon])),
+.topbar:has(> [data-menubar].menubar-ready):has(> .topbar-chrome > .toolbar-fold-ready:only-child:not([hidden])) { flex-wrap: nowrap; }
 /* The holder of the bar's chrome keeps its width there because its pills
    do not shrink with it: a narrower holder leaves them drawn over the
    control beside it, and the menu bar, measuring too small a shortfall,
@@ -2522,6 +2523,13 @@ button.link {
 .toolbar-group[data-toolbar-stage="4"] > .toolbar-fold .menu-btn:has(> .glyph) > .toolbar-words { display: none; }
 .toolbar-group[data-toolbar-stage="5"] { display: none; }
 .toolbar[data-toolbar-more] > .toolbar-more { display: inline-flex; margin-inline-start: var(--space-2); }
+.toolbar:not([data-toolbar-compact]) > .toolbar-more > .menu-btn > .glyph { display: none; }
+.toolbar[data-toolbar-compact] > .toolbar-more { margin-inline-start: 0; }
+.toolbar[data-toolbar-compact] > .toolbar-more .toolbar-words { display: none; }
+.toolbar[data-toolbar-compact] > .toolbar-more > .menu-btn { padding-inline: 7px; }
+/* A folding toolbar that is a .topbar-chrome's only child takes the wrapper's
+   width, so it opens out again when the wrapper widens. */
+.topbar-chrome > .toolbar.toolbar-fold-ready:only-child { flex: 1 1 auto; justify-content: safe flex-end; }
 /* A command bar (0.78.0) is a folding toolbar whose first group, marked
    data-toolbar-menus, holds a menu bar: one raised .menubar-menu with the
    menu glyph and a flat title for each menu, the open one pressed in. A

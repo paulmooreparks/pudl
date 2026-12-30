@@ -22,6 +22,61 @@
    inside the layout; the README shows one. */
 (function () {
   'use strict';
+
+  /* Shared text registry (0.117.0): every script that has words of its own
+     carries this same block, and the first to load defines window.pudlText
+     for the rest. configure() takes a function (scope, key, vars, fallback,
+     element) or a plain object, table[scope][key], whose values may nest. */
+  if (!window.pudlText) (function () {
+    var source = null;
+    function str(v) { return typeof v === 'string' && v !== '' ? v : null; }
+    function fromTable(scope, key) {
+      var node = source && source[scope];
+      var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+      for (var i = 0; i < path.length; i++) {
+        if (!node || typeof node !== 'object' || !Object.prototype.hasOwnProperty.call(node, path[i])) return null;
+        node = node[path[i]];
+      }
+      return str(node);
+    }
+    function fromAttributes(el, names) {
+      if (!el || !el.closest) return null;
+      /* The names are read attribute by attribute rather than put in a
+         selector, since a key may hold any text, and an empty attribute
+         does not hide a value set further up. */
+      for (var i = 0; i < names.length; i++) {
+        for (var node = el; node && node.getAttribute; node = node.parentElement) {
+          var v = str(node.getAttribute(names[i]));
+          if (v) return v;
+        }
+      }
+      return null;
+    }
+    var api = window.pudlText = {
+      configure: function (next) {
+        source = typeof next === 'function' || (next && typeof next === 'object') ? next : null;
+        api.refresh();
+      },
+      /* The words for scope and key, nearest first: a data-<scope>-text-<key>
+         attribute (or one of the extra attribute names) on the element or an
+         ancestor, then the configured words, then the fallback. key may be an
+         array for a nested table entry, as ['groups', 'Edit']. */
+      resolve: function (scope, key, fallback, vars, element, attributes) {
+        var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+        var names = (attributes || []).concat(['data-' + scope + '-text-' + path.join('-')]);
+        var out = fromAttributes(element, names);
+        if (!out && typeof source === 'function') {
+          try { out = str(source(scope, path.length > 1 ? path.join('.') : path[0], vars, fallback, element)); } catch (err) { out = null; }
+        } else if (!out) out = fromTable(scope, key);
+        if (out === null) out = fallback;
+        if (vars && typeof out === 'string' && out.indexOf('{') >= 0) {
+          out = out.replace(/\{([\w-]+)\}/g, function (m, name) { return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m; });
+        }
+        return out;
+      },
+      refresh: function () { document.dispatchEvent(new CustomEvent('pudl:text-change')); }
+    };
+  })();
   /* Queued frames and resize deliveries report to pudl-settle.js when the
      page loaded it first, so pudlSettled() knows when this script has
      finished (docs/SETTLED.md). Without it these are the browser's own. */
@@ -68,12 +123,23 @@
     h.setAttribute('role', 'separator');
     h.setAttribute('aria-orientation', 'vertical');
     h.setAttribute('aria-controls', p.side.id);
-    if (!h.hasAttribute('aria-label')) h.setAttribute('aria-label', 'Resize the list');
+    nameHandle(h, 'resize', 'Resize the list');
     if (!h.hasAttribute('tabindex')) h.tabIndex = 0;
     h.setAttribute('aria-valuemin', String(Math.round(l.min)));
     h.setAttribute('aria-valuemax', String(Math.round(l.max)));
     h.setAttribute('aria-valuenow', String(now));
-    h.setAttribute('aria-valuetext', (h.getAttribute('data-md-valuetext') || '{n} pixels wide').split('{n}').join(String(now)));
+    var own = h.getAttribute('data-md-valuetext');
+    h.setAttribute('aria-valuetext', own ? own.split('{n}').join(String(now)) :
+      window.pudlText.resolve('md', 'valuetext', '{n} pixels wide', { n: now }, h));
+  }
+
+  /* A name the script gave is written again when the words change; one the
+     page gave is left alone. */
+  function nameHandle(h, key, fallback) {
+    var has = h.getAttribute('aria-label');
+    if (has !== null && has !== h.__pudlName) return;
+    h.__pudlName = window.pudlText.resolve('md', key, fallback, null, h);
+    if (has !== h.__pudlName) h.setAttribute('aria-label', h.__pudlName);
   }
 
   /* The stylesheet holds the sidebar to the same limits, so the width set
@@ -180,6 +246,7 @@
      new sidebar, so the divider's values are refreshed when either happens. */
   window.addEventListener('resize', syncAll);
   document.addEventListener('pudl:regions-swap', syncAll);
+  document.addEventListener('pudl:text-change', syncAll);
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncAll);
   else syncAll();
@@ -233,6 +300,12 @@
     p.layout.dispatchEvent(new CustomEvent('pudl:md-change', { bubbles: true,
       detail: { source: source, kind: kind, state: state(p) } }));
   }
+  function nameHandle(h, key, fallback) {
+    var has = h.getAttribute('aria-label');
+    if (has !== null && has !== h.__pudlName) return;
+    h.__pudlName = window.pudlText.resolve('md', key, fallback, null, h);
+    if (has !== h.__pudlName) h.setAttribute('aria-label', h.__pudlName);
+  }
   function hide(p, el, hidden) {
     if (hidden && el.contains(document.activeElement)) p.handle.focus({ preventScroll: true });
     if (hidden && !p.inert.has(el)) { p.inert.set(el, el.inert); el.inert = true; }
@@ -262,16 +335,18 @@
     h.setAttribute('role', 'separator'); h.setAttribute('aria-orientation', 'vertical');
     h.setAttribute('aria-controls', p.side.id);
     if (!h.hasAttribute('tabindex')) h.tabIndex = 0;
-    if (!h.hasAttribute('aria-label')) h.setAttribute('aria-label', 'Sidebar');
+    nameHandle(h, 'sidebar', 'Sidebar');
     h.setAttribute('aria-valuemin', '0');
     h.setAttribute('aria-valuemax', String(narrow ? 100 : Math.round(c.max)));
     h.setAttribute('aria-valuenow', String(narrow ? (pane === 'list' ? 100 : 0) : collapsed ? 0 : Math.round(p.side.getBoundingClientRect().width)));
     var key = narrow ? (pane === 'list' ? 'list' : 'detail') : collapsed ? 'collapsed' : null;
     var fallback = { list: 'List shown', detail: 'Detail shown', collapsed: 'Sidebar collapsed' };
-    h.setAttribute('aria-valuetext', key ? h.getAttribute('data-md-' + key + '-text') || fallback[key] :
-      (h.getAttribute('data-md-valuetext') || '{n} pixels wide').replace('{n}', h.getAttribute('aria-valuenow')));
+    var now = h.getAttribute('aria-valuenow'), own = h.getAttribute('data-md-valuetext');
+    h.setAttribute('aria-valuetext', key ? h.getAttribute('data-md-' + key + '-text') || window.pudlText.resolve('md', key, fallback[key], null, h) :
+      own ? own.replace('{n}', now) : window.pudlText.resolve('md', 'valuetext', '{n} pixels wide', { n: now }, h));
     var help = h.getAttribute(narrow ? 'data-md-narrow-help' : 'data-md-wide-help') ||
-      (narrow ? 'Drag or use arrow keys to switch panes. Enter toggles.' : 'Drag or use arrow keys to resize. Enter toggles. Double-click resets.');
+      window.pudlText.resolve('md', narrow ? 'narrow-help' : 'wide-help',
+        narrow ? 'Drag or use arrow keys to switch panes. Enter toggles.' : 'Drag or use arrow keys to resize. Enter toggles. Double-click resets.', null, h);
     h.title = help; h.setAttribute('aria-description', help);
     p.layout.querySelectorAll('[data-md-action="toggle"]').forEach(function (b) {
       if (b.closest('[data-md-persistent]') !== p.layout) return;
@@ -632,6 +707,7 @@
     .observe(document.documentElement, { subtree: true, childList: true, attributes: true,
       attributeFilter: ['data-md-persistent', 'data-md-pane', 'data-md-collapsed', 'data-md-min', 'data-md-max', 'data-md-side', 'data-md-peek', 'dir', 'style'] });
   document.addEventListener('pudl:regions-swap', refresh);
+  document.addEventListener('pudl:text-change', refresh);
   window.addEventListener('resize', refresh);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { refresh(); stopRows(); }); else { refresh(); stopRows(); }
 })();

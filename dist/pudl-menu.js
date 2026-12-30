@@ -16,6 +16,61 @@
        panel with no button opens as a palette near the top of the window. */
 (function () {
   'use strict';
+
+  /* Shared text registry (0.117.0): every script that has words of its own
+     carries this same block, and the first to load defines window.pudlText
+     for the rest. configure() takes a function (scope, key, vars, fallback,
+     element) or a plain object, table[scope][key], whose values may nest. */
+  if (!window.pudlText) (function () {
+    var source = null;
+    function str(v) { return typeof v === 'string' && v !== '' ? v : null; }
+    function fromTable(scope, key) {
+      var node = source && source[scope];
+      var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+      for (var i = 0; i < path.length; i++) {
+        if (!node || typeof node !== 'object' || !Object.prototype.hasOwnProperty.call(node, path[i])) return null;
+        node = node[path[i]];
+      }
+      return str(node);
+    }
+    function fromAttributes(el, names) {
+      if (!el || !el.closest) return null;
+      /* The names are read attribute by attribute rather than put in a
+         selector, since a key may hold any text, and an empty attribute
+         does not hide a value set further up. */
+      for (var i = 0; i < names.length; i++) {
+        for (var node = el; node && node.getAttribute; node = node.parentElement) {
+          var v = str(node.getAttribute(names[i]));
+          if (v) return v;
+        }
+      }
+      return null;
+    }
+    var api = window.pudlText = {
+      configure: function (next) {
+        source = typeof next === 'function' || (next && typeof next === 'object') ? next : null;
+        api.refresh();
+      },
+      /* The words for scope and key, nearest first: a data-<scope>-text-<key>
+         attribute (or one of the extra attribute names) on the element or an
+         ancestor, then the configured words, then the fallback. key may be an
+         array for a nested table entry, as ['groups', 'Edit']. */
+      resolve: function (scope, key, fallback, vars, element, attributes) {
+        var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+        var names = (attributes || []).concat(['data-' + scope + '-text-' + path.join('-')]);
+        var out = fromAttributes(element, names);
+        if (!out && typeof source === 'function') {
+          try { out = str(source(scope, path.length > 1 ? path.join('.') : path[0], vars, fallback, element)); } catch (err) { out = null; }
+        } else if (!out) out = fromTable(scope, key);
+        if (out === null) out = fallback;
+        if (vars && typeof out === 'string' && out.indexOf('{') >= 0) {
+          out = out.replace(/\{([\w-]+)\}/g, function (m, name) { return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m; });
+        }
+        return out;
+      },
+      refresh: function () { document.dispatchEvent(new CustomEvent('pudl:text-change')); }
+    };
+  })();
   /* Queued frames and resize deliveries report to pudl-settle.js when the
      page loaded it first, so pudlSettled() knows when this script has
      finished (docs/SETTLED.md). Without it these are the browser's own. */
@@ -275,13 +330,48 @@
     });
 
     var empty = panel.querySelector('.menu-empty');
+    if (empty && empty.textContent !== emptyWords(panel)) { empty.textContent = emptyWords(panel); empty.__pudlWords = true; }
     if (!empty) {
       empty = document.createElement('p');
       empty.className = 'menu-empty';
-      empty.textContent = panel.getAttribute('data-menu-empty') || 'Nothing matches.';
+      empty.textContent = emptyWords(panel);
+      empty.__pudlWords = true;
       input.parentNode.insertBefore(empty, input.nextSibling);
     }
     empty.hidden = !(q && shown === 0);
+  }
+
+  /* New words redraw what this script has written: its editing rows in an
+     open context menu, the names it gave row action buttons, and filter
+     messages. */
+  document.addEventListener('pudl:text-change', function () {
+    ctx.panels.forEach(function (panel) {
+      var changed = false;
+      ctxRows(panel).forEach(function (r) {
+        var row = r._row;
+        if (!row || !editWords.has(row)) return;
+        editWords.get(row)();
+        changed = true;
+        r.querySelector('.menubar-words').textContent = row.label;
+        if (!row.reason) return;
+        r.title = row.reason;
+        r.querySelectorAll('.menubar-detail, .visually-hidden').forEach(function (d) { d.textContent = row.reason; });
+      });
+      if (changed) place(panel);
+    });
+    document.querySelectorAll('[data-row-actions]').forEach(function (b) {
+      if (!b.__pudlName || b.getAttribute('aria-label') !== b.__pudlName) return;
+      b.__pudlName = actionsWord(b);
+      b.setAttribute('aria-label', b.__pudlName);
+    });
+    document.querySelectorAll('.menu-panel .menu-empty').forEach(function (empty) {
+      var panel = empty.closest('.menu-panel');
+      if (empty.__pudlWords) empty.textContent = emptyWords(panel);
+    });
+  });
+
+  function emptyWords(panel) {
+    return window.pudlText.resolve('menu', 'empty', 'Nothing matches.', null, panel, ['data-menu-empty']);
   }
 
   function resetFilter(panel) {
@@ -618,28 +708,36 @@
     readText: function () {
       var transport = clipboardTransport || navigator.clipboard;
       return Promise.resolve().then(function () {
-        if (!transport || typeof transport.readText !== 'function') throw new Error('Clipboard reading is unavailable.');
+        if (!transport || typeof transport.readText !== 'function') throw fault('error-clipboard-read', 'Clipboard reading is unavailable.');
         return transport.readText();
       }).then(function (text) {
-        if (typeof text !== 'string') throw new TypeError('The clipboard transport must return text.');
+        if (typeof text !== 'string') throw fault('error-clipboard-text', 'The clipboard transport must return text.', TypeError);
         return text;
       });
     },
     writeText: function (text) {
       var transport = clipboardTransport || navigator.clipboard;
       return Promise.resolve().then(function () {
-        if (!transport || typeof transport.writeText !== 'function') throw new Error('Clipboard writing is unavailable.');
+        if (!transport || typeof transport.writeText !== 'function') throw fault('error-clipboard-write', 'Clipboard writing is unavailable.');
         return transport.writeText(String(text));
       }).then(function () {});
     }
   };
+
+  /* An error this script words itself. Its message stays English for a
+     caller or a pudl:edit-error listener; the key is for what is shown. */
+  function fault(key, message, Kind) {
+    var error = new (Kind || Error)(message);
+    error.pudlKey = key;
+    return error;
+  }
 
   function editError(target, operation, error) {
     var event = new CustomEvent('pudl:edit-error', { bubbles: true, cancelable: true,
       detail: { target: target, operation: operation, error: error } });
     (target.isConnected ? target : document).dispatchEvent(event);
     if (!event.defaultPrevented) {
-      if (window.pudlToast) window.pudlToast(error.message || String(error), { kind: 'danger' });
+      if (window.pudlToast) window.pudlToast(error.pudlKey ? window.pudlText.resolve('menu', error.pudlKey, error.message, null, target) : error.message || String(error), { kind: 'danger' });
       else if (window.console) console.error('pudl-menu:', error);
     }
   }
@@ -704,7 +802,7 @@
   }
 
   function requireEdit(s, generation) {
-    if (!ownsEdit(s, generation)) throw new Error('The editing target or selection changed while the clipboard operation was pending.');
+    if (!ownsEdit(s, generation)) throw fault('error-edit-changed', 'The editing target or selection changed while the clipboard operation was pending.');
   }
 
   function replaceEdit(s, text, deleting, generation) {
@@ -728,10 +826,13 @@
     var changed;
     try { changed = document.execCommand(deleting ? 'delete' : 'insertText', false, text); }
     finally { s.node.removeEventListener('input', observed); }
-    if (!changed) throw new Error('This browser could not apply the edit with Undo support.');
+    if (!changed) throw fault('error-edit-undo', 'This browser could not apply the edit with Undo support.');
     if (!input) s.node.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true,
       inputType: inputType, data: deleting ? null : text }));
   }
+
+  /* How each editing row this script made asks for its words again. */
+  var editWords = new WeakMap();
 
   function genericEditRows(target) {
     var s = editSnapshot(target);
@@ -742,15 +843,15 @@
     var readable = !s.protected && !!(clipboardTransport || (navigator.clipboard && navigator.clipboard.writeText));
     var pasteable = !!(clipboardTransport || (navigator.clipboard && navigator.clipboard.readText));
     function command(id, label, shortcut, glyph, enabled, action) {
-      var row = { id: id, label: label, shortcut: shortcut, bind: false, disabled: !enabled,
+      var row = { id: id, shortcut: shortcut, bind: false, disabled: !enabled,
         run: function () {
           if (menuGeneration !== editGeneration) {
-            editError(s.node, id, new Error('The editing menu no longer owns its original target.'));
+            editError(s.node, id, fault('error-edit-owner', 'The editing menu no longer owns its original target.'));
             return Promise.resolve();
           }
           var generation = ++editGeneration;
           return Promise.resolve().then(function () {
-            if (!editLive(s, id === 'cut' || id === 'paste')) throw new Error('The editing target is no longer available.');
+            if (!editLive(s, id === 'cut' || id === 'paste')) throw fault('error-edit-target', 'The editing target is no longer available.');
             if (id === 'cut' || id === 'paste') {
               restoreEdit(s);
               requireEdit(s, generation);
@@ -758,9 +859,17 @@
             return action(generation);
           }).catch(function (error) { editError(s.node, id, error); });
         } };
-      if (s.field && s.start == null && id !== 'select-all') {
-        row.reason = 'This input type does not expose text selection positions. Use native editing shortcuts.';
-      }
+      /* The row's words, which are asked for again if the page's words
+         change while the menu is open. */
+      var relabel = function () {
+        row.label = window.pudlText.resolve('menu', 'edit-' + id, label, null, s.node);
+        if (s.field && s.start == null && id !== 'select-all') {
+          row.reason = window.pudlText.resolve('menu', 'edit-no-positions',
+            'This input type does not expose text selection positions. Use native editing shortcuts.', null, s.node);
+        }
+      };
+      editWords.set(row, relabel);
+      relabel();
       if (id === 'copy') row.glyph = glyph;
       else {
         var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
@@ -775,7 +884,7 @@
       return row;
     }
     function copy(generation) {
-      if (generation !== editGeneration || !editLive(s, false) || !selected) throw new Error('The selected text is no longer available.');
+      if (generation !== editGeneration || !editLive(s, false) || !selected) throw fault('error-edit-selection', 'The selected text is no longer available.');
       return window.pudlClipboard.writeText(s.text);
     }
     return [
@@ -1227,6 +1336,7 @@
     return null;
   }
 
+  function actionsWord(b) { return window.pudlText.resolve('menu', 'actions', 'Actions', null, b); }
   function readyButtons(root) {
     (root || document).querySelectorAll('[data-row-actions]').forEach(function (b) {
       if (b.__pudlRowActions) return;
@@ -1238,7 +1348,10 @@
       });
       /* Keep unresolved references: a later target takes precedence over
          this fallback through the browser's normal naming rules. */
-      if (!labelled && !(b.getAttribute('aria-label') || '').trim() && !(b.getAttribute('title') || '').trim() && !b.textContent.trim()) b.setAttribute('aria-label', 'Actions');
+      if (!labelled && !(b.getAttribute('aria-label') || '').trim() && !(b.getAttribute('title') || '').trim() && !b.textContent.trim()) {
+        b.__pudlName = actionsWord(b);
+        b.setAttribute('aria-label', b.__pudlName);
+      }
       if (b.tagName === 'BUTTON' && !b.hasAttribute('type')) b.type = 'button';
     });
   }

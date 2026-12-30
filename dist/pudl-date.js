@@ -93,6 +93,61 @@
 (function () {
   'use strict';
 
+  /* Shared text registry (0.117.0): every script that has words of its own
+     carries this same block, and the first to load defines window.pudlText
+     for the rest. configure() takes a function (scope, key, vars, fallback,
+     element) or a plain object, table[scope][key], whose values may nest. */
+  if (!window.pudlText) (function () {
+    var source = null;
+    function str(v) { return typeof v === 'string' && v !== '' ? v : null; }
+    function fromTable(scope, key) {
+      var node = source && source[scope];
+      var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+      for (var i = 0; i < path.length; i++) {
+        if (!node || typeof node !== 'object' || !Object.prototype.hasOwnProperty.call(node, path[i])) return null;
+        node = node[path[i]];
+      }
+      return str(node);
+    }
+    function fromAttributes(el, names) {
+      if (!el || !el.closest) return null;
+      /* The names are read attribute by attribute rather than put in a
+         selector, since a key may hold any text, and an empty attribute
+         does not hide a value set further up. */
+      for (var i = 0; i < names.length; i++) {
+        for (var node = el; node && node.getAttribute; node = node.parentElement) {
+          var v = str(node.getAttribute(names[i]));
+          if (v) return v;
+        }
+      }
+      return null;
+    }
+    var api = window.pudlText = {
+      configure: function (next) {
+        source = typeof next === 'function' || (next && typeof next === 'object') ? next : null;
+        api.refresh();
+      },
+      /* The words for scope and key, nearest first: a data-<scope>-text-<key>
+         attribute (or one of the extra attribute names) on the element or an
+         ancestor, then the configured words, then the fallback. key may be an
+         array for a nested table entry, as ['groups', 'Edit']. */
+      resolve: function (scope, key, fallback, vars, element, attributes) {
+        var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+        var names = (attributes || []).concat(['data-' + scope + '-text-' + path.join('-')]);
+        var out = fromAttributes(element, names);
+        if (!out && typeof source === 'function') {
+          try { out = str(source(scope, path.length > 1 ? path.join('.') : path[0], vars, fallback, element)); } catch (err) { out = null; }
+        } else if (!out) out = fromTable(scope, key);
+        if (out === null) out = fallback;
+        if (vars && typeof out === 'string' && out.indexOf('{') >= 0) {
+          out = out.replace(/\{([\w-]+)\}/g, function (m, name) { return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m; });
+        }
+        return out;
+      },
+      refresh: function () { document.dispatchEvent(new CustomEvent('pudl:text-change')); }
+    };
+  })();
+
   var uid = 0;
   /* Where Intl.Locale cannot say which day a week starts on, these regions
      start it on Sunday or on Saturday, as CLDR has them, and every other
@@ -105,9 +160,22 @@
   var ENGLISH_MONTHS = 'january february march april may june july august september october november december'.split(' ');
 
   function words(input, name, fallback) {
-    var attr = 'data-date-text-' + name;
-    var host = input.closest('[' + attr + ']');
-    return (host && host.getAttribute(attr)) || fallback;
+    return window.pudlText.resolve('date', name, fallback, null, input);
+  }
+
+  /* Labels that stay on the page are written again when the words change.
+     A field that has left the page drops out of the list. */
+  var live = [];
+  document.addEventListener('pudl:text-change', function () {
+    live = live.filter(function (entry) {
+      if (!entry.input.isConnected) return false;
+      entry.fn();
+      return true;
+    });
+  });
+  function relabel(input, fn) {
+    fn();
+    live.push({ input: input, fn: fn });
   }
 
   function fire(el) {
@@ -443,7 +511,7 @@
     opener.className = 'icon-btn combo-open';
     opener.tabIndex = -1;
     opener.setAttribute('data-toolbar-skip', '');
-    opener.setAttribute('aria-label', words(input, 'open', isDate ? 'Choose a date' : 'Choose a time'));
+    relabel(input, function () { opener.setAttribute('aria-label', words(input, 'open', isDate ? 'Choose a date' : 'Choose a time')); });
     opener.setAttribute('aria-expanded', 'false');
     opener.setAttribute('aria-haspopup', isDate ? 'dialog' : 'listbox');
     wrap.appendChild(opener);
@@ -659,6 +727,8 @@
     }
     /* What the echo says: the value in words, the typed text in words, or
        that the text is not a date yet, with an example. */
+    /* The hint is written again in new words, with the validity message. */
+    live.push({ input: input, fn: function () { tell(); } });
     function tell() {
       var text = field.value.trim(), msg, off = input.getAttribute('data-date-echo') === 'off';
       if (!text) msg = off && !input.required ? '' : example();
@@ -747,8 +817,13 @@
       var b = document.createElement('button');
       b.type = 'button';
       b.className = cls;
-      var said = words(input, word, fallback);
-      if (kind === 'icon') b.setAttribute('aria-label', said); else b.textContent = said;
+      function say() {
+        var said = words(input, word, fallback);
+        if (kind === 'icon') b.setAttribute('aria-label', said); else b.textContent = said;
+      }
+      /* The month keys are labelled again by the picker, as the year chooser
+         changes what they do. */
+      if (word === 'previous' || word === 'next') say(); else relabel(input, say);
       return b;
     }
 
@@ -807,7 +882,7 @@
       yearField.className = 'form-input';
       yearField.inputMode = 'numeric';
       yearField.autocomplete = 'off';
-      yearField.setAttribute('aria-label', words(input, 'year', 'Year'));
+      relabel(input, function () { yearField.setAttribute('aria-label', words(input, 'year', 'Year')); });
       var earlier = key('icon-btn date-step date-earlier', 'earlier', 'Previous year', 'icon');
       var later = key('icon-btn date-step date-later', 'later', 'Next year', 'icon');
       yearWrap.appendChild(yearField);
@@ -901,12 +976,18 @@
         commit(v, ticket);
       }
 
+      function stepLabels() {
+        var yes = !chooser.hidden;
+        prev.setAttribute('aria-label', yes ? words(input, 'earlier', 'Previous year') : words(input, 'previous', 'Previous month'));
+        next.setAttribute('aria-label', yes ? words(input, 'later', 'Next year') : words(input, 'next', 'Next month'));
+      }
+      relabel(input, stepLabels);
+
       function showChooser(yes) {
         chooser.hidden = !yes;
         grid.hidden = yes;
         title.setAttribute('aria-expanded', yes ? 'true' : 'false');
-        prev.setAttribute('aria-label', yes ? words(input, 'earlier', 'Previous year') : words(input, 'previous', 'Previous month'));
-        next.setAttribute('aria-label', yes ? words(input, 'later', 'Next year') : words(input, 'next', 'Next month'));
+        stepLabels();
         if (yes) months(model.yearOf(focusDay), true);
         else { prev.disabled = next.disabled = false; draw(focusDay, true); }
       }

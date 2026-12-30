@@ -110,6 +110,61 @@
    shows values a script has set on the hidden input. */
 (function () {
   'use strict';
+
+  /* Shared text registry (0.117.0): every script that has words of its own
+     carries this same block, and the first to load defines window.pudlText
+     for the rest. configure() takes a function (scope, key, vars, fallback,
+     element) or a plain object, table[scope][key], whose values may nest. */
+  if (!window.pudlText) (function () {
+    var source = null;
+    function str(v) { return typeof v === 'string' && v !== '' ? v : null; }
+    function fromTable(scope, key) {
+      var node = source && source[scope];
+      var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+      for (var i = 0; i < path.length; i++) {
+        if (!node || typeof node !== 'object' || !Object.prototype.hasOwnProperty.call(node, path[i])) return null;
+        node = node[path[i]];
+      }
+      return str(node);
+    }
+    function fromAttributes(el, names) {
+      if (!el || !el.closest) return null;
+      /* The names are read attribute by attribute rather than put in a
+         selector, since a key may hold any text, and an empty attribute
+         does not hide a value set further up. */
+      for (var i = 0; i < names.length; i++) {
+        for (var node = el; node && node.getAttribute; node = node.parentElement) {
+          var v = str(node.getAttribute(names[i]));
+          if (v) return v;
+        }
+      }
+      return null;
+    }
+    var api = window.pudlText = {
+      configure: function (next) {
+        source = typeof next === 'function' || (next && typeof next === 'object') ? next : null;
+        api.refresh();
+      },
+      /* The words for scope and key, nearest first: a data-<scope>-text-<key>
+         attribute (or one of the extra attribute names) on the element or an
+         ancestor, then the configured words, then the fallback. key may be an
+         array for a nested table entry, as ['groups', 'Edit']. */
+      resolve: function (scope, key, fallback, vars, element, attributes) {
+        var path = Object.prototype.toString.call(key) === '[object Array]' ? key : [key];
+        var names = (attributes || []).concat(['data-' + scope + '-text-' + path.join('-')]);
+        var out = fromAttributes(element, names);
+        if (!out && typeof source === 'function') {
+          try { out = str(source(scope, path.length > 1 ? path.join('.') : path[0], vars, fallback, element)); } catch (err) { out = null; }
+        } else if (!out) out = fromTable(scope, key);
+        if (out === null) out = fallback;
+        if (vars && typeof out === 'string' && out.indexOf('{') >= 0) {
+          out = out.replace(/\{([\w-]+)\}/g, function (m, name) { return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m; });
+        }
+        return out;
+      },
+      refresh: function () { document.dispatchEvent(new CustomEvent('pudl:text-change')); }
+    };
+  })();
   /* Queued timers report to pudl-settle.js when the page loaded it first,
      so pudlSettled() knows when this script has finished (docs/SETTLED.md).
      Without it these are the browser's own. */
@@ -120,7 +175,16 @@
   var uid = 0;
 
   function words(host, name, fallback) {
-    return (host && host.getAttribute('data-combo-text-' + name)) || fallback;
+    return window.pudlText.resolve('combo', name, fallback, null, host);
+  }
+
+  /* Runs fn when the words change, for as long as the field is on the page. */
+  function onText(wrap, fn) {
+    function again() {
+      if (!wrap.isConnected) { document.removeEventListener('pudl:text-change', again); return; }
+      fn();
+    }
+    document.addEventListener('pudl:text-change', again);
   }
 
   function fire(el) {
@@ -163,7 +227,14 @@
     opener.className = 'icon-btn combo-open';
     opener.tabIndex = -1;
     opener.setAttribute('data-toolbar-skip', '');
-    opener.setAttribute('aria-label', words(host, 'open', 'Show the suggestions'));
+    function openerLabel() { opener.setAttribute('aria-label', words(host, 'open', 'Show the suggestions')); }
+    openerLabel();
+    onText(wrap, openerLabel);
+    /* A note standing in an open list takes new words where it is; the list
+       and any request behind it are left alone. */
+    onText(wrap, function () {
+      panel.querySelectorAll('.combo-note').forEach(function (n) { if (n.__pudlSay) n.textContent = n.__pudlSay(); });
+    });
     opener.setAttribute('aria-expanded', 'false');
     /* A token field with no suggestions has nothing to open. */
     if (!keeper || wrap.hasAttribute('data-combo-src') || field.hasAttribute('data-combo-list')) wrap.appendChild(opener);
@@ -267,10 +338,11 @@
       if (isOpen()) panel.hidePopover();
     }
 
-    function note(text) {
+    function note(say) {
       var n = document.createElement('div');
       n.className = 'combo-note';
-      n.textContent = text;
+      n.textContent = say();
+      n.__pudlSay = say;
       panel.appendChild(n);
     }
     function draw(list, q) {
@@ -300,7 +372,7 @@
         panel.appendChild(row);
         return { el: row, option: o };
       });
-      if (list.length > LIMIT) note(words(host, 'more', '{n} more; type to narrow them.').replace('{n}', list.length - LIMIT));
+      if (list.length > LIMIT) note(function () { return words(host, 'more', '{n} more; type to narrow them.').replace('{n}', list.length - LIMIT); });
       active = -1;
       field.removeAttribute('aria-activedescendant');
     }
@@ -411,7 +483,7 @@
         var ctl = asking = new AbortController();
         panel.textContent = '';
         rows = [];
-        note(words(host, 'searching', 'SearchingÃ¢â‚¬Â¦'));
+        note(function () { return words(host, 'searching', 'SearchingÃ¢â‚¬Â¦'); });
         open();
         fetch(url, { signal: ctl.signal, credentials: 'same-origin', headers: { Accept: 'text/html' } }).then(function (res) {
           var type = res.headers.get('content-type') || '';
@@ -617,6 +689,7 @@
         if (hadFocus && field.disabled && values.length) focusChip(values.length - 1);
         else if (onChip >= 0) { if (values.length) focusChip(Math.min(onChip, values.length - 1)); else if (!field.disabled) field.focus(); }
       }
+      onText(wrap, render);
       /* A script's change is the page's own, so it fires no change event,
          as a script setting a native input's value fires none (0.80.0). */
       function write(quiet) {

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.117.0 (2026-12-30)
+
+- PUDL now lets applications translate control labels, tooltips and messages through `window.pudlText`. Applications provide the translations. `pudlText.configure()` takes a table or a function, and a `data-<scope>-text-<key>` attribute on an element or an ancestor takes precedence over it. See [the example](docs/CONTRACT.md#the-text-registry-01170).
+- Open controls update their generated labels when the configuration changes. Existing notifications keep their original messages. A page that keeps its words in a function calls `pudlText.refresh()` after they change.
+- The English default labels are unchanged, and the older attributes and script options for words keep working.
+- When space is tight, a folding toolbar can show a glyph in place of the More button's text. The button keeps its full accessible name.
+- The launcher and Start ignore keystrokes that belong to an input method editor, so finishing a composition does not dismiss the launcher or submit a search.
+- `dist/pudl-palettes.json` is a catalogue of the companion palettes, for a host that offers a colour picker. Loading it is optional.
+
+To upgrade, replace the complete matching distribution. If you load PUDL from a CDN, update the pinned version in each URL and its integrity hash together. A page that keeps the English words needs no other change.
+
 ## 0.116.6 (2026-12-28)
 
 - The separator and detail now follow the window title without a wide gap. The status and window buttons stay at the trailing edge of the title bar.
