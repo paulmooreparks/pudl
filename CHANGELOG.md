@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.117.2 (2026-12-31)
+
+- A pressed or selected segment keeps its outline, drawn like the outline of a pressed button.
+- Segmented links marked `aria-pressed="true"` or `aria-checked="true"` now have the selected appearance.
+- The selected tab’s border continues along the edge of the pane, leaving the join open. This applies to section tabs, the ribbon and the shared dock.
+- The outlines are also clearer in unskinned themes, especially in dark mode.
+
+No markup changes are needed. Upgrade the complete matching distribution. CDN users update the pinned version and integrity hashes together.
+
 ## 0.117.1 (2026-12-30)
 
 - The default English Searching label in a combo box now reads "Searching…". It was stored in the wrong encoding and showed garbled punctuation.

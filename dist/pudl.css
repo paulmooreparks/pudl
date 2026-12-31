@@ -1,6 +1,6 @@
 /* ==========================================================================
    PUDL, the Pleasantly Usable Design Language (pronounced "puddle").
-   Version 0.117.1.
+   Version 0.117.2.
 
    PUDL gives every affordance one visual representation, so that somebody
    who has learned it once can use any application built with it on sight.
@@ -759,9 +759,9 @@ table, input, select, textarea, time, data, output, code, kbd, samp, .num,
    panel. The menus' raised groups and their glyphs go, and a gap keeps
    the site's tabs apart from the applet's. */
 /* The topbar's rule is then the tab bar's, drawn in the chosen tab's own
-   `border`, so the line round that tab runs on along the foot as it does
+   `raise-border`, so the line round that tab runs on along the foot as it does
    on any tab bar (0.89.4); a dark topbar's own rule is darker. */
-.topbar.menubar-ribbon-host { padding-bottom: 0; align-items: stretch; border-bottom-color: var(--border); }
+.topbar.menubar-ribbon-host { padding-bottom: 0; align-items: stretch; border-bottom-color: var(--raise-border); }
 .topbar.menubar-ribbon-host > :not([data-menubar]) { align-self: center; margin-bottom: var(--tb-pad-y); }
 .topbar.menubar-ribbon-host > [data-menubar] { align-self: stretch; display: flex; align-items: flex-end; min-height: calc(30px + var(--tb-pad-y)); }
 .menubar-row.menubar-ribbon-on { align-self: flex-end; align-items: flex-end; overflow: visible; gap: var(--space-4); }
@@ -788,7 +788,7 @@ table, input, select, textarea, time, data, output, code, kbd, samp, .num,
 .menubar-row.menubar-ribbon-on > .menubar-menu:not(.menubar-pins) > .menubar-title[aria-selected="true"] {
   position: relative; z-index: 1;
   padding: 7px 14px 7px; margin-top: -4px; margin-bottom: -1px;
-  background: var(--surface); border-color: var(--border);
+  background: var(--surface); border-color: var(--raise-border);
   box-shadow: none;
 }
 .menubar-row.menubar-ribbon-on > .menubar-menu:not(.menubar-pins) > .menubar-title:focus-visible { box-shadow: 0 0 0 var(--focus-ring-width, 3px) var(--focus-ring); }
@@ -1122,7 +1122,7 @@ tr[data-menu-for] > :is(td, th) > [data-row-actions] { color: var(--text); backg
   padding: 9px var(--space-4) 0;
   overflow-x: auto;
   background: var(--recess-bg);
-  box-shadow: inset 0 -1px var(--border), var(--recess-shadow);
+  box-shadow: inset 0 -1px var(--raise-border), var(--recess-shadow);
 }
 .section-tab, .tablist > [role="tab"] {
   padding: 5px 14px 4px;
@@ -1145,7 +1145,7 @@ tr[data-menu-for] > :is(td, th) > [data-row-actions] { color: var(--text); backg
   margin-top: -5px; margin-bottom: 0;
   color: var(--text);
   background: var(--section-current-bg);
-  border-color: var(--border);
+  border-color: var(--raise-border);
   box-shadow: none;
 }
 .section-tab[aria-current]:not([aria-current="false"]):focus-visible,
@@ -1168,6 +1168,7 @@ tr[data-menu-for] > :is(td, th) > [data-row-actions] { color: var(--text); backg
   background: var(--section-current-bg);
   border: 1px solid var(--border); border-top: 0;
 }
+.tabs:where(.tabs-ready) > [role="tabpanel"] { border-color: var(--raise-border); }
 .tabs:not(.tabs-ready) > [role="tabpanel"] { border-top: 1px solid var(--border); margin-bottom: var(--space-3); }
 .tabs > [role="tabpanel"]:focus-visible { outline: none; box-shadow: inset 0 0 0 var(--focus-ring-width, 3px) var(--focus-ring); }
 
@@ -2246,15 +2247,17 @@ button.link {
 .seg button:active, .seg a:active { background: var(--raise-active-bg); box-shadow: var(--raise-active-shadow); }
 .seg button:focus-visible, .seg a:focus-visible { outline: none; box-shadow: var(--raise-shadow), 0 0 0 var(--focus-ring-width, 3px) var(--focus-ring); position: relative; z-index: 2; }
 .seg button[aria-pressed="true"], .seg button[aria-checked="true"],
+.seg a[aria-pressed="true"], .seg a[aria-checked="true"],
 .seg [aria-current]:not([aria-current="false"]),
 .seg button.active {
   color: var(--text);
   background: var(--raise-active-bg);
-  border-color: var(--border);
+  border-color: var(--raise-border-hover);
   box-shadow: var(--raise-active-shadow);
   cursor: default; position: relative; z-index: 1;
 }
 .seg button[aria-pressed="true"]:focus-visible, .seg button[aria-checked="true"]:focus-visible,
+.seg a[aria-pressed="true"]:focus-visible, .seg a[aria-checked="true"]:focus-visible,
 .seg [aria-current]:not([aria-current="false"]):focus-visible {
   box-shadow: var(--raise-active-shadow), 0 0 0 var(--focus-ring-width, 3px) var(--focus-ring);
 }
@@ -2570,7 +2573,7 @@ button.link {
   display: flex; align-items: center; min-width: 0;
   padding-inline-end: var(--space-3);
   background: var(--recess-bg);
-  box-shadow: inset 0 -1px var(--border), var(--recess-shadow);
+  box-shadow: inset 0 -1px var(--raise-border), var(--recess-shadow);
 }
 .ribbon-bar > .tablist { flex: 1 1 auto; align-self: stretch; padding-top: 0; padding-inline: var(--space-3); background: none; box-shadow: none; }
 .ribbon-bar > .ribbon-toggle { flex: none; }
@@ -4164,6 +4167,7 @@ del.diff-word { text-decoration-color: var(--diff-del); }
   .status-item > .glyph { forced-color-adjust: none; background: CanvasText; }
   .status-item:is(:hover, :active) > .glyph { background: HighlightText; }
   .seg button[aria-pressed="true"], .seg button[aria-checked="true"],
+  .seg a[aria-pressed="true"], .seg a[aria-checked="true"],
   .seg [aria-current]:not([aria-current="false"]), .seg button.active,
   .section-tab[aria-current]:not([aria-current="false"]), .section-tab.active,
   .md-row:has(> [aria-current]:not([aria-current="false"])), .md-row.active,

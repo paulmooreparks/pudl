@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Selection Borders Verification Fixture</title>
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.search);
+      var root = document.documentElement;
+      root.dataset.theme = q.get('theme') === 'dark' ? 'dark' : 'light';
+      if (q.get('palette')) root.dataset.palette = q.get('palette');
+      if (q.get('skin')) root.dataset.skin = q.get('skin');
+    })();
+  </script>
+  <link rel="stylesheet" href="../../dist/pudl.css">
+  <link rel="stylesheet" href="../../dist/pudl-windows.css">
+  <link rel="stylesheet" href="../../dist/pudl-theme-gel.css">
+  <link rel="stylesheet" href="../../dist/pudl-skin-gel.css">
+  <script src="../../dist/pudl-menu.js" defer></script>
+  <script src="../../dist/pudl-tabs.js" defer></script>
+  <script src="../../dist/pudl-toolbar.js" defer></script>
+  <script src="../../dist/pudl-windows.js" defer></script>
+  <style>
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); }
+    .stage { padding: 12px; display: flex; flex-direction: column; gap: 16px; }
+    .win-host { position: relative; height: 460px; border: 1px solid var(--border); overflow: hidden; }
+    .win-body { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+    .win[data-win-edge="top"] .win-body, .win[data-win-edge="bottom"] .win-body { padding: 8px 12px; gap: 4px; }
+    .win[data-win-edge="top"] .win-body p, .win[data-win-edge="bottom"] .win-body p { margin: 0; }
+    .state-grid { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+    .sub-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+    .card-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; }
+  </style>
+</head>
+<body>
+  <main class="stage">
+    <div class="win-host" id="win-host">
+      <div class="win-layer" data-win-layer data-win-default="article,feeds,stories,outline,notes,console,alerts" data-win-menu data-win-dock-tabs="all" data-win-dock-rail-width="1" data-win-dock-collapse-height="120">
+        <section class="win" data-win="article" data-win-mode="maximized" data-win-glyph="document">
+          <header class="win-head">
+            <h2 class="win-title">Morning Digest</h2>
+            <nav class="win-chrome" aria-label="Window"><button class="win-btn" data-win-action="close" aria-label="Close"></button></nav>
+          </header>
+          <div class="win-body">
+            <div class="toolbar" id="article-toolbar" role="toolbar" aria-label="Article view">
+              <div class="toolbar-group">
+                <button id="btn-read" class="btn btn-sm" type="button" aria-pressed="true">Read</button>
+              </div>
+              <div class="toolbar-group">
+                <div class="seg sm" id="seg-view" role="group" aria-label="Article display">
+                  <button id="seg-feed" type="button" aria-pressed="false">Feed text</button>
+                  <button id="seg-full" type="button" aria-pressed="true">Full article</button>
+                </div>
+              </div>
+              <div class="toolbar-group">
+                <div class="seg sm" id="seg-tri" role="group" aria-label="Detail level">
+                  <button id="tri-0" type="button" aria-pressed="true">First</button>
+                  <button id="tri-1" type="button" aria-pressed="false">Middle</button>
+                  <button id="tri-2" type="button" aria-pressed="false">Last</button>
+                </div>
+              </div>
+            </div>
+            <div class="state-grid" id="seg-states">
+              <div class="seg sm" id="seg-btn-checked" role="radiogroup" aria-label="Checked buttons">
+                <button id="bc-0" type="button" role="radio" aria-checked="true">Compact</button>
+                <button id="bc-1" type="button" role="radio" aria-checked="false">Expanded</button>
+              </div>
+              <div class="seg sm" id="seg-btn-current" role="group" aria-label="Current buttons">
+                <button id="bu-0" type="button">Outline</button>
+                <button id="bu-1" type="button" aria-current="page">Document</button>
+              </div>
+              <div class="seg sm" id="seg-link-current" role="group" aria-label="Current links">
+                <a id="lu-0" href="#summary">Summary</a>
+                <a id="lu-1" href="#source" aria-current="page">Source</a>
+              </div>
+              <div class="seg sm" id="seg-link-pressed" role="group" aria-label="Pressed links">
+                <a id="lp-0" href="#raw" role="button" aria-pressed="true">Raw</a>
+                <a id="lp-1" href="#clean" role="button" aria-pressed="false">Clean</a>
+              </div>
+              <div class="seg sm" id="seg-link-checked" role="radiogroup" aria-label="Checked links">
+                <a id="lc-0" href="#day" role="radio" aria-checked="false">Day</a>
+                <a id="lc-1" href="#week" role="radio" aria-checked="true">Week</a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="win" data-win="feeds" data-win-mode="dock-right" data-win-glyph="folder" style="--win-dock-size: .38">
+          <header class="win-head"><h2 class="win-title">Feeds</h2></header>
+          <div class="win-body"><p>Invented feed directory for fixture review.</p></div>
+        </section>
+
+        <section class="win" data-win="stories" data-win-mode="dock-right" data-win-glyph="document" style="--win-dock-size: .38">
+          <header class="win-head"><h2 class="win-title">Stories</h2></header>
+          <div class="win-body"><p>Invented story entries for fixture review.</p></div>
+        </section>
+
+        <section class="win" data-win="outline" data-win-mode="dock-top" data-win-glyph="folder" style="--win-dock-size: .20">
+          <header class="win-head"><h2 class="win-title">Outline</h2></header>
+          <div class="win-body"><p>Invented outline headings for top dock fixture review.</p></div>
+        </section>
+
+        <section class="win" data-win="notes" data-win-mode="dock-top" data-win-glyph="document" style="--win-dock-size: .20">
+          <header class="win-head"><h2 class="win-title">Notes</h2></header>
+          <div class="win-body"><p>Invented top dock notes for fixture review.</p></div>
+        </section>
+
+        <section class="win" data-win="console" data-win-mode="dock-bottom" data-win-glyph="folder" style="--win-dock-size: .20">
+          <header class="win-head"><h2 class="win-title">Console</h2></header>
+          <div class="win-body"><p>Invented console log entries for bottom dock fixture review.</p></div>
+        </section>
+
+        <section class="win" data-win="alerts" data-win-mode="dock-bottom" data-win-glyph="document" style="--win-dock-size: .20">
+          <header class="win-head"><h2 class="win-title">Alerts</h2></header>
+          <div class="win-body"><p>Invented alert messages for bottom dock fixture review.</p></div>
+        </section>
+      </div>
+    </div>
+
+    <div class="sub-grid">
+      <section class="card-box" id="tabs-card">
+        <div class="tabs" id="ordinary-tabs">
+          <div class="tablist" role="tablist" aria-label="Article sections">
+            <button role="tab" id="ot-overview" aria-controls="op-overview" aria-selected="false">Overview</button>
+            <button role="tab" id="ot-details" aria-controls="op-details" aria-selected="true">Details</button>
+            <button role="tab" id="ot-history" aria-controls="op-history" aria-selected="false">History</button>
+          </div>
+          <section role="tabpanel" id="op-overview" aria-labelledby="ot-overview"><p>Invented overview panel.</p></section>
+          <section role="tabpanel" id="op-details" aria-labelledby="ot-details"><p>Invented details panel.</p></section>
+          <section role="tabpanel" id="op-history" aria-labelledby="ot-history"><p>Invented history panel.</p></section>
+        </div>
+      </section>
+
+      <section class="card-box" id="ribbon-card">
+        <div class="ribbon" id="sample-ribbon" aria-label="Ribbon groups">
+          <div class="tablist" role="tablist" aria-label="Ribbon groups">
+            <button role="tab" id="rt-home" aria-controls="rp-home" aria-selected="false">Compose</button>
+            <button role="tab" id="rt-view" aria-controls="rp-view" aria-selected="true">Review</button>
+          </div>
+          <div class="toolbar" id="rp-home" aria-label="Compose">
+            <div class="toolbar-group"><button class="btn btn-sm" type="button">Draft</button></div>
+          </div>
+          <div class="toolbar" id="rp-view" aria-label="Review">
+            <div class="toolbar-group"><button class="btn btn-sm" type="button" aria-pressed="true">Compare</button></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>
+    window.addEventListener('load', function () {
+      if (window.pudlWindows) {
+        pudlWindows.raise('stories');
+        pudlWindows.raise('notes');
+        pudlWindows.raise('alerts');
+        pudlWindows.raise('article');
+      }
+      document.querySelectorAll('#seg-states a').forEach(function (a) {
+        a.addEventListener('click', function (e) { e.preventDefault(); });
+      });
+      window.__fixtureReady = true;
+    });
+  </script>
+</body>
+</html>

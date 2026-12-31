@@ -258,7 +258,7 @@
   position: absolute; top: var(--dock-top, 0px); height: 40px;
   pointer-events: auto;
   display: flex; align-items: stretch; background: var(--recess-bg);
-  box-shadow: inset 0 -1px var(--border); box-sizing: border-box;
+  box-shadow: inset 0 -1px var(--raise-border); box-sizing: border-box;
 }
 .win-dock-group[data-dock-edge="left"] { left: 0; width: var(--dock-left); }
 .win-dock-group[data-dock-edge="right"] { right: 0; width: var(--dock-right); }
@@ -266,7 +266,7 @@
 .win-dock-entry { display: inline-flex; flex: none; align-items: center; padding: 0; padding-inline-end: 24px; min-width: 0; font-size: var(--text-2xs); font-weight: 700; line-height: 1.55; }
 /* The other tabs stand on the strip's rule, 1px above its foot, as section
    tabs do; the chosen one reaches the foot and opens the rule (0.89.5). */
-.win-dock-entry[data-selected] { background: var(--surface); padding-top: 3px; box-shadow: none; border-color: var(--border); margin-bottom: 0; }
+.win-dock-entry[data-selected] { background: var(--surface); padding-top: 3px; box-shadow: none; border-color: var(--raise-border); margin-bottom: 0; }
 .win-dock-entry > [role="tab"]:not(.icon-btn) { display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 5px 8px; border: 0; border-radius: inherit; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .win-dock-menu { position: absolute; width: 18px; height: 18px; padding: 0; border: 1px solid var(--raise-border); border-radius: var(--dismiss-radius, 50%); background: var(--raise-grad); box-shadow: var(--raise-shadow); color: var(--text); cursor: pointer; }
 .win-dock-menu::before { content: ''; display: block; width: 10px; height: 10px; margin: auto; background: currentColor; mask: var(--glyph-caret) center / contain no-repeat; }
@@ -290,11 +290,13 @@
 .win-dock-group[data-dock-rail] {
   flex-direction: column; width: 40px;
   height: calc(100% - var(--dock-top, 0px) - var(--dock-bottom, 0px));
+  box-shadow: inset 0 -1px var(--border);
 }
 .win-dock-group[data-dock-rail][data-dock-edge="right"] .win-dock-toggle { align-self: flex-end; }
 .win-dock-group[data-dock-rail] .win-dock-tablist {
   display: flex; flex-direction: column; align-items: stretch;
   padding: 4px; overflow-x: hidden; overflow-y: auto; border: 0;
+  box-shadow: inset 0 -1px var(--border), var(--recess-shadow);
 }
 .win-dock-group[data-dock-rail] [role="tab"] { position: relative; flex: none; padding: 0; }
 .win-dock-group[data-dock-rail] .win-dock-entry { justify-content: flex-start; padding: 0; border: 0; background: none; box-shadow: none; }
@@ -346,11 +348,19 @@
   left: 0; width: 100%;
   box-shadow: inset 0 1px var(--border), inset 0 -1px var(--border);
 }
+/* Open, only the line on the pane's side is the tabs' outline: the upper
+   one on a top dock, the lower one on a bottom dock. */
+.win-dock-group[data-dock-edge="top"]:not([data-dock-collapsed]) {
+  box-shadow: inset 0 1px var(--raise-border), inset 0 -1px var(--border);
+}
+.win-dock-group[data-dock-edge="bottom"]:not([data-dock-collapsed]) {
+  box-shadow: inset 0 1px var(--border), inset 0 -1px var(--raise-border);
+}
 .win-dock-group[data-dock-edge="top"] { top: calc(var(--dock-top, 40px) - 40px); }
 .win-dock-group[data-dock-edge="bottom"] { top: auto; bottom: calc(var(--dock-bottom, 40px) - 40px); }
 .win-dock-group[data-dock-edge="top"]:not([data-dock-collapsed]) .win-dock-tablist {
   align-items: flex-start; padding: 0 var(--space-4) 10px;
-  box-shadow: inset 0 1px var(--border), var(--recess-shadow);
+  box-shadow: inset 0 1px var(--raise-border), var(--recess-shadow);
 }
 /* Hanging, the other tabs hang 1px below the rule at the strip's head, and
    the chosen one reaches up through it. */
@@ -360,7 +370,7 @@
   margin-top: 1px; margin-bottom: 0;
 }
 .win-dock-group[data-dock-edge="top"]:not([data-dock-collapsed]) .win-dock-entry[data-selected] {
-  padding-top: 0; padding-bottom: 3px; border-color: var(--border); margin-top: 0;
+  padding-top: 0; padding-bottom: 3px; border-color: var(--raise-border); margin-top: 0;
 }
 .win-dock-group[data-dock-collapsed]:not([data-dock-rail]) .win-dock-tablist { padding: 5px var(--space-4); align-items: center; box-shadow: none; }
 .win-dock-group[data-dock-collapsed]:not([data-dock-rail]) .win-dock-entry {
@@ -374,6 +384,16 @@
 }
 .win[data-win-dock-shared][data-win-edge="top"]:not([data-win-dock-peek]) { padding-bottom: 40px; }
 .win[data-win-dock-shared][data-win-edge="bottom"]:not([data-win-dock-peek]) { padding-top: 40px; }
+/* The window's own border puts the pane 1px short of the strip. That row
+   takes the pane's colour, so the selected tab opens into the pane. The
+   paint covers the padding alone, most of which is behind the strip. */
+@media (forced-colors: none) {
+  .win[data-win-dock-shared]:is([data-win-edge="top"], [data-win-edge="bottom"]):not([data-win-dock-peek], [data-win-dock-pane], .win-collapsed) {
+    background-image: linear-gradient(var(--surface), var(--surface));
+    background-repeat: no-repeat; background-size: 100% 40px;
+  }
+  .win[data-win-dock-shared][data-win-edge="top"]:not([data-win-dock-peek], [data-win-dock-pane], .win-collapsed) { background-position: bottom; }
+}
 .win[data-win-dock-peek]:is([data-win-edge="top"], [data-win-edge="bottom"]) {
   left: var(--dock-left, 0px); right: auto;
   width: calc(100% - var(--dock-left, 0px) - var(--dock-right, 0px));
