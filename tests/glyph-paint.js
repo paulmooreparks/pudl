@@ -45,4 +45,4 @@ function imageParity(first,second,maxChannelDelta=0,regions=null) {
   for(let offset=0;offset<a.pixels.length;offset+=a.channels){let delta=0;for(let c=0;c<3;c++)delta=Math.max(delta,Math.abs(a.pixels[offset+c]-b.pixels[offset+c]));if(delta){const x=(offset/a.channels)%a.width,y=Math.floor(offset/a.channels/a.width);if(regions&&!regions.some(([rx,ry,w,h])=>x>=Math.floor(rx)&&x<Math.ceil(rx+w)&&y>=Math.floor(ry)&&y<Math.ceil(ry+h)))continue;changed++;maximum=Math.max(maximum,delta);coordinates.push([x,y,delta]);}}
   assert.ok(maximum<=maxChannelDelta,'forced raster delta '+maximum+' exceeds '+maxChannelDelta+': '+JSON.stringify(coordinates.slice(0,12)));return {width:a.width,height:a.height,changedPixels:changed,maxChannelDelta:maximum,coordinates};
 }
-module.exports={glyphPaint,imageParity};
+module.exports={glyphPaint,imageParity,png};
