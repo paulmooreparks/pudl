@@ -262,6 +262,8 @@ function check(name, ok, detail) {
   await heard();
   await p.click(await inPanel('birth', '.date-clear'));
   check('Clear empties a field that is not required, and closes', await val('birth') === '' && await text('birth') === '' && !(await open('birth')) && await heard() === 'input:birth,change:birth');
+  /* 今日 above left the field on the real date; the chooser's checks expect 2026. */
+  await type('jp', '2026-10-22');
   await p.click('#jp + .combo .combo-open');
   await p.click(await inPanel('jp', '.date-title'));
   check('the Japanese chooser shows the era year beside the number', await p.textContent(await inPanel('jp', '.date-year-name')) === '令和8年', await p.textContent(await inPanel('jp', '.date-year-name')));
