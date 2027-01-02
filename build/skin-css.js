@@ -7,6 +7,10 @@ const { validate } = require('./skin-definition');
 /* Edge lighting is inset paint. The existing border, padding and target
    geometry stay component-owned. Focus and forced-colour rules stay there
    too. Colours consume the effective palette, including host overrides. */
+/* A soft material's pushed fill: the deep fill, tinted toward the accent by
+   the given percentage in light and not at all in dark. */
+const pushed = tint => 'color-mix(in srgb, var(--accent) calc(' + tint + '% * var(--relief-tint)), var(--relief-pushed-hard))';
+
 const BEVEL = {
   'raise-grad': 'var(--surface-alt)',
   'raise-grad-hover': 'color-mix(in srgb, var(--text) 6%, var(--surface-alt))',
@@ -54,7 +58,7 @@ const BEVEL = {
 const GEL = {
   'raise-grad': 'linear-gradient(to bottom, color-mix(in srgb, var(--light) 30%, var(--surface-alt)) 0%, var(--surface) 48%, var(--surface-alt) 49%, color-mix(in srgb, var(--accent) 8%, var(--surface-alt)) 100%)',
   'raise-grad-hover': 'linear-gradient(to bottom, color-mix(in srgb, var(--light) 35%, var(--surface-alt)), var(--surface) 48%, color-mix(in srgb, var(--accent) 12%, var(--surface-alt)) 49%, var(--surface-alt))',
-  'raise-active-bg': 'color-mix(in srgb, var(--accent) 16%, var(--surface-alt))',
+  'raise-active-bg': pushed(16),
   'raise-border': 'color-mix(in srgb, var(--text) 65%, var(--surface))',
   'raise-border-hover': 'var(--text)',
   'raise-shadow': 'inset 0 1px 0 color-mix(in srgb, var(--light) 75%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--shade) 20%, transparent), 0 1px 2px color-mix(in srgb, var(--shade) 25%, transparent)',
@@ -85,7 +89,7 @@ const GEL = {
 const GLAZE = {
   'raise-grad': 'linear-gradient(to bottom, var(--surface), color-mix(in srgb, var(--accent) 5%, var(--surface-alt)))',
   'raise-grad-hover': 'linear-gradient(to bottom, var(--surface), color-mix(in srgb, var(--accent) 15%, var(--surface-alt)))',
-  'raise-active-bg': 'color-mix(in srgb, var(--accent) 18%, var(--surface-alt))',
+  'raise-active-bg': pushed(18),
   'raise-border': 'color-mix(in srgb, var(--text) 65%, var(--surface))',
   'raise-border-hover': 'var(--accent)',
   'raise-shadow': 'inset 0 1px 0 color-mix(in srgb, var(--light) 70%, transparent), inset 0 -2px 0 color-mix(in srgb, var(--shade) 15%, transparent), 0 1px 2px color-mix(in srgb, var(--shade) 20%, transparent)',
@@ -136,7 +140,7 @@ const MATTE = {
   ...MATERIAL,
   'raise-grad': 'var(--surface-alt)',
   'raise-grad-hover': 'color-mix(in srgb, var(--text) 6%, var(--surface-alt))',
-  'raise-active-bg': 'color-mix(in srgb, var(--accent) 12%, var(--surface-alt))',
+  'raise-active-bg': pushed(12),
   'raise-shadow': '0 1px 1px color-mix(in srgb, var(--shade) 24%, transparent)',
   'raise-active-shadow': 'inset 0 1px 2px color-mix(in srgb, var(--shade) 28%, transparent)',
   'entry-shadow': 'inset 0 1px 2px color-mix(in srgb, var(--shade) 22%, transparent)',
@@ -165,7 +169,7 @@ const INK = {
   ...MATERIAL,
   'raise-grad': 'var(--surface)',
   'raise-grad-hover': 'color-mix(in srgb, var(--text) 6%, var(--surface))',
-  'raise-active-bg': 'color-mix(in srgb, var(--accent) 12%, var(--surface))',
+  'raise-active-bg': 'var(--relief-pushed)',
   'raise-border': 'var(--text)',
   'raise-shadow': '1px 1px 0 var(--text)',
   'raise-active-shadow': 'inset 1px 1px 0 var(--text)',
@@ -196,7 +200,7 @@ const ALLOY = {
   ...MATERIAL,
   'raise-grad': 'linear-gradient(to bottom, var(--surface), color-mix(in srgb, var(--text) 9%, var(--surface-alt)))',
   'raise-grad-hover': 'linear-gradient(to bottom, var(--surface), color-mix(in srgb, var(--accent) 12%, var(--surface-alt)))',
-  'raise-active-bg': 'color-mix(in srgb, var(--accent) 14%, var(--surface-alt))',
+  'raise-active-bg': pushed(14),
   'raise-shadow': 'inset 0 1px 0 var(--light), inset 0 -1px 0 color-mix(in srgb, var(--shade) 35%, transparent), 0 1px 2px color-mix(in srgb, var(--shade) 30%, transparent)',
   'raise-active-shadow': 'inset 0 2px 3px color-mix(in srgb, var(--shade) 45%, transparent)',
   'entry-shadow': 'inset 0 2px 2px color-mix(in srgb, var(--shade) 30%, transparent), inset 0 -1px 0 var(--light)',
@@ -234,7 +238,7 @@ const GLASS = {
   'focus-ring': 'color-mix(in srgb, var(--accent) 90%, var(--surface))',
   'raise-grad': 'linear-gradient(to bottom, var(--surface), color-mix(in srgb, var(--accent) 6%, var(--surface-alt)))',
   'raise-grad-hover': 'linear-gradient(to bottom, var(--surface), color-mix(in srgb, var(--accent) 14%, var(--surface-alt)))',
-  'raise-active-bg': 'color-mix(in srgb, var(--accent) 16%, var(--surface-alt))',
+  'raise-active-bg': pushed(16),
   'raise-shadow': 'inset 0 1px 0 var(--light), inset 0 -1px 0 color-mix(in srgb, var(--light) 30%, transparent), 0 2px 4px color-mix(in srgb, var(--shade) 24%, transparent)',
   'raise-active-shadow': 'inset 0 1px 4px color-mix(in srgb, var(--shade) 35%, transparent)',
   'entry-shadow': 'inset 0 1px 3px color-mix(in srgb, var(--shade) 28%, transparent)',
@@ -253,6 +257,63 @@ const GLASS = {
   'win-shadow': 'inset 0 1px 0 var(--light), 0 8px 24px color-mix(in srgb, var(--shade) 28%, transparent)',
   'win-shadow-active': 'inset 0 1px 0 var(--light), 0 18px 48px color-mix(in srgb, var(--shade) 40%, transparent)'
 };
+
+/* Every treatment takes the shared control relief from pudl.css and keeps
+   its own faces. A pushed face darkens from the same base in each. Bevel
+   adds the relief to its hard edges. Ink is flat by design, so it deepens
+   its hard offsets instead. */
+const DEPTH = {
+  'raise-shadow': 'var(--relief-raise)',
+  'raise-active-shadow': 'var(--relief-press)',
+  'shadow-btn-primary': 'var(--relief-raise)',
+  'primary-active-shadow': 'var(--relief-press-fill)',
+  'primary-pressed-shadow': 'var(--relief-press-fill)',
+  'snap-current-shadow': 'var(--relief-press)',
+  'tb-chip-shadow': 'inset 0 1px 0 color-mix(in srgb, var(--tb-fg) 30%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--shade) 27%, transparent), 0 2px 3px color-mix(in srgb, var(--shade) 47%, transparent)',
+  'tb-active-shadow': 'inset 0 2px 4px color-mix(in srgb, var(--shade) 75%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--tb-fg) 26%, transparent)',
+  'tb-toggle-active-shadow': 'inset 0 2px 4px color-mix(in srgb, var(--shade) 75%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--tb-fg) 26%, transparent)'
+};
+for (const treatment of [GEL, GLAZE, MATTE, ALLOY, ALLOY_BOLD, GLASS]) {
+  /* The shared relief lies over a raised material's own edges, which remain.
+     A pushed face takes the shared shadow alone, since two inset shadows
+     stacked would darken the label. */
+  for (const [key, value] of Object.entries(DEPTH)) treatment[key] = treatment[key] && !/active|pressed|snap/.test(key) ? value + ', ' + treatment[key] : value;
+}
+for (const name of ['raise-shadow', 'shadow-btn-primary', 'tb-chip-shadow']) BEVEL[name] += ', 0 2px 3px var(--relief-cast)';
+for (const name of ['raise-active-shadow', 'snap-current-shadow', 'tb-active-shadow', 'tb-toggle-active-shadow']) BEVEL[name] += ', inset 0 2px 4px var(--relief-hollow)';
+for (const name of ['primary-active-shadow', 'primary-pressed-shadow']) BEVEL[name] += ', inset 0 2px 3px color-mix(in srgb, var(--shade) var(--relief-press-tone), transparent)';
+BEVEL['relief-tab'] = 'inset 1px 1px 0 var(--light), inset -1px 0 0 var(--shade)';
+/* Ink's edges are hard. Light falls from the top left: a raised face is
+   bevelled and casts an offset; a pushed face reverses the bevel and casts
+   nothing. */
+for (const name of ['raise-shadow', 'shadow-btn-primary']) INK[name] = 'inset 1px 1px 0 var(--light), inset -1px -1px 0 var(--shade), 2px 2px 0 var(--text)';
+for (const name of ['raise-active-shadow', 'primary-active-shadow', 'primary-pressed-shadow', 'snap-current-shadow']) INK[name] = 'inset 2px 2px 0 var(--shade), inset -1px -1px 0 var(--light)';
+INK['tb-chip-shadow'] = 'inset 1px 1px 0 var(--tb-fg), inset -1px -1px 0 var(--shade), 2px 2px 0 var(--tb-fg)';
+for (const name of ['tb-active-shadow', 'tb-toggle-active-shadow']) INK[name] = 'inset 2px 2px 0 var(--shade), inset -1px -1px 0 var(--tb-fg)';
+INK['relief-tab'] = 'inset 1px 1px 0 var(--light), inset -1px 0 0 var(--shade), 0 1px 0 var(--text)';
+
+/* The hard-edged skins have flat faces, so the difference between raised and
+   pushed has to be in the fill as well as the edge. */
+for (const treatment of [BEVEL, INK]) Object.assign(treatment, {
+  'raise-grad': 'var(--relief-face-hard)',
+  'raise-grad-hover': 'color-mix(in srgb, var(--text) 6%, var(--relief-face-hard))',
+  'raise-active-bg': 'var(--relief-pushed-hard)',
+  'danger-rest-fg': 'var(--relief-danger-fg)'
+});
+
+/* A dark palette can put dark lettering on the danger fill, which then needs
+   a little more light under it. */
+for (const treatment of [BEVEL, GEL, GLAZE, MATTE, INK, ALLOY, ALLOY_BOLD, GLASS]) {
+  treatment['danger-hover-fill'] = 'color-mix(in srgb, var(--light) var(--relief-danger-lift), var(--danger))';
+}
+
+/* The soft materials keep their own faces and finish. In dark they take a
+   sheen over the face, and push to the same deep fill as the hard skins. */
+for (const treatment of [GEL, GLAZE, MATTE, ALLOY, ALLOY_BOLD, GLASS]) {
+  for (const name of ['raise-grad', 'raise-grad-hover']) {
+    treatment[name] = 'linear-gradient(var(--relief-veil), var(--relief-veil)), ' + treatment[name];
+  }
+}
 
 const TREATMENTS = { bevel: BEVEL, gel: GEL, glaze: GLAZE, matte: MATTE, ink: INK, alloy: ALLOY, 'alloy-bold': ALLOY_BOLD, glass: GLASS };
 

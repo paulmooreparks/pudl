@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.118.0 (2027-01-02)
+
+- Controls that can be pressed have deeper relief, in light and dark, in every skin and palette. A raised face has a bright upper bevel, shading and a cast shadow. A pushed face is darker, shadowed from above, with a fine reflection along its foot. A filled primary button keeps its accent fill when pressed.
+- `--raise-top`, `--raise-grad`, `--raise-grad-hover`, `--raise-active-bg`, `--raise-shadow` and `--raise-active-shadow` give the new paint, so a project's own controls that use them change with PUDL's. A project that overrides the raised or pushed tokens should look at how its controls now appear. `--lit` and `--depth` still tune the relief.
+- Danger labels are paler in dark mode, and are easier to read when a danger button is hovered, pressed or latched.
+- A minimized window's taskbar entry that shows a glyph or picture now has the hollow ring too, without taking any more width. The ring is drawn in forced colors. Labels on minimized entries are stronger.
+- A control with keyboard focus now adds the focus ring to its raised or pushed depth, where the ring used to flatten it.
+- Window attention counts now use an opaque tint so the numbers stay readable on raised and pressed tabs.
+
+No markup or script change is needed. Upgrade the complete matching distribution, including any skin stylesheet you load. CDN users update the pinned version and integrity hashes together. Look over any styling of your own that sits on or beside PUDL's controls.
+
 ## 0.117.2 (2026-12-31)
 
 - A pressed or selected segment keeps its outline, drawn like the outline of a pressed button.

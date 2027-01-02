@@ -2,41 +2,41 @@
   {
     "id": "bevel",
     "admitted": true,
-    "sha256": "fc918cda89723c9d5c25505f464cd0d3c48e24f3e572d763ad3b7297891a7e41"
+    "sha256": "3cb2884366097ea080face8824dcb48c1c540c6a70d76dfea237f3355ff3a59c"
   },
   {
     "id": "gel",
     "admitted": true,
-    "sha256": "81496b6842a8ca76d277a4f049128225b321a4b05ded1d5028e97a917369f562"
+    "sha256": "2fd50f8b9e497feb3e1a13bd31e09ae7d6b727841053c081682e2fd071c59847"
   },
   {
     "id": "glaze",
     "admitted": true,
-    "sha256": "44679bb3dc55b46581390d1461acb865a1fad5d5b242e7b4386821786b80d414"
+    "sha256": "4216db89fc7b9965e0c3f51f77a69e235cfef1301d21190382305fd660355053"
   },
   {
     "id": "matte",
     "admitted": true,
-    "sha256": "1d19fb998df323d7b6f9c7350c54e5af5107c04cb5f5c5299bec105c3e7d5808"
+    "sha256": "47ff48f33d8539722d29e5dbc6ca65088e6eb1d73ea97dae38a58f40f0467b23"
   },
   {
     "id": "ink",
     "admitted": true,
-    "sha256": "5749a89eee8023eca399c2266cd61ba84519db6f7385d255db1caf58a77f85e5"
+    "sha256": "c52fa62cd785f6415f50d3897a07868858cf11b9a7b2af46204d49cfbdd8c369"
   },
   {
     "id": "alloy",
     "admitted": true,
-    "sha256": "7166c77b0f1c2666065c167b3bf259249ebe11d84f535e0a8cdd3b7cd5c15255"
+    "sha256": "21f3ed36e99bb06c23e55c9fb6225f602404b5eaeac463746bc283c5388a0573"
   },
   {
     "id": "alloy-bold",
     "admitted": true,
-    "sha256": "ae5feb286fe60fc7e6d0a58c149cec8f8795e26bab694994e2496ce14433504f"
+    "sha256": "8f91571edc488dc2913030bf6bde011a7467745dc79f094d559e651137cc324e"
   },
   {
     "id": "glass",
     "admitted": true,
-    "sha256": "cd19e0df63ab46aea36df106ac43a0a1e1741489c2d78f4ea2ef65b14fc1b3f9"
+    "sha256": "21c16b676491e777faa0b104412b169cec461ae5dac9b8de825b5eb88008dc75"
   }
 ]

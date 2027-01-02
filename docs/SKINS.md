@@ -83,7 +83,7 @@ Gel uses capsule standalone buttons, rounded window controls with visible action
 
 The compiler accepts the named `gel` treatment and owns its paint mappings. The sample loads its generated stylesheet alongside the other skins, and its selector preserves mounted content while switching. Gel requires its own rendered contrast, focus, surface semantics and preservation checks; Bevel approval does not establish Gel conformance.
 
-A note on Gel, with no change made: Gel's capsule radius turns a square standalone `.btn`, such as a key in a numeric keypad or a square toolbar button, into a circle, and its raised fill gives those circles too little depth to read as pressable on sight. Any revision to Gel's raised treatment should check square buttons as well as wide ones.
+Gel's capsule radius turns a square standalone `.btn`, such as a key in a numeric keypad or a square toolbar button, into a circle, and a gloss alone gives such a circle too little depth to read as pressable. Gel therefore lays the shared control relief over its gloss and keeps the radius. Any change to Gel's raised treatment has to check square buttons as well as wide ones, raised and pressed, in light and dark.
 
 ## Host integration
 
@@ -105,11 +105,11 @@ Glaze's initial dark accent failed category separation in independent review. Th
 
 ## Distribution and loading
 
-All seven optional skins are admitted at the exact hashes in the [0.96.0 admission record](../tests/skins/RELEASE-0.96.0-ADMISSION.md). Their catalogue entries have `admitted: true`. Hosts must continue to filter by admission. The release check rejects changed assets whose hashes no longer match the registry. The load marker changed every skin file, so `skins/registry.json` now holds newer hashes than that record; the marker rule sets one unused custom property and changes no rendering.
+The eight optional skins keep their identities. Their current reviewed hashes are in `skins/registry.json` and in the distribution catalogue, `dist/pudl-skins.json`. Hosts must continue to filter on admission. The release check rejects changed assets whose hashes no longer match the registry.
 
-The [implementation verification record](../tests/skins/MATERIALS-IMPLEMENTATION.md) records the tested hashes, corrected findings, rendered evidence and remaining admission requirements.
+Earlier reviews are historical and cover the hashes of their own releases. They are the [0.96.0 admission record](../tests/skins/RELEASE-0.96.0-ADMISSION.md), the [0.106.0 review record](../tests/skins/RELEASE-0.106.0-ADMISSION.md) for Alloy Bold, and the [implementation verification record](../tests/skins/MATERIALS-IMPLEMENTATION.md).
 
-Matte uses small corners, opaque controls and shallow shadows. Ink uses near-square corners, foreground outlines and hard offset shadows. Alloy uses satin gradients, opposing edge highlights and a stronger window frame. All three retain opaque surfaces in both forms and inherit the host palette.
+Matte uses small corners, opaque controls with flat faces and shallow shadows, with the shared relief laid over them. Ink uses near-square corners, foreground outlines and flat faces with a hard bevel. Its raised and pushed fills differ strongly, its edges reverse when pushed, and it casts a hard offset shadow only while raised. Alloy uses satin gradients, opposing edge highlights and a stronger window frame. All three retain opaque surfaces in both forms and inherit the host palette.
 
 Glass uses rounded controls, clear edge lighting and broad lifted shadows. Its compiler also emits scoped window paint rules. The frame and title bar share a decorative layer with a 2px blur and 35% tint. Titles, details and status groups have no separate background patches; a surface-coloured lettering halo protects their contrast over transmitted content. Controls, window bodies, menus, cards and dialogs remain opaque. The enhancement requires filter support and a reported no-preference transparency setting. Otherwise Glass uses an opaque frame and title bar. These rules change no layout properties. All Glass rules are excluded from print and forced-colour rendering. [The material-skins design](proposals/material-skins.md) records the decisions and verification requirements.
 
@@ -121,4 +121,4 @@ Static loaded links MAY declare `data-pudl-skin="<id>"`. The runtime registers t
 
 ## Alloy Bold
 
-Alloy Bold (`alloy-bold`) retains Alloy control geometry and material treatment while inheriting the shared Standard active-title background and foreground in light and dark modes. Its close-button hover foreground mixes the danger color toward neutral text to preserve glyph contrast. Its generated stylesheet is available in the skin preview. The registry admits its exact generated hash following the [0.106.0 review record](../tests/skins/RELEASE-0.106.0-ADMISSION.md); release publication remains separate. Existing defaults and admitted skin identities remain unchanged.
+Alloy Bold (`alloy-bold`) retains Alloy control geometry and material treatment while inheriting the shared Standard active-title background and foreground in light and dark modes. Its close-button hover foreground mixes the danger color toward neutral text to preserve glyph contrast. Its generated stylesheet is available in the skin preview. The registry holds its current reviewed hash; the [0.106.0 review record](../tests/skins/RELEASE-0.106.0-ADMISSION.md) is historical. Release publication remains separate. Existing defaults and admitted skin identities remain unchanged.

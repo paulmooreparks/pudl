@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
-const { taskbarSizingBaseline, loadBaseline, revision, ordinaryBandBaseline, ordinaryBandEdits } = require('./palette-baseline');
+const { taskbarSizingBaseline, loadBaseline, revision, ordinaryBandBaseline, ordinaryBandEdits, controlReliefBaseline, controlReliefEdits } = require('./palette-baseline');
 const root = path.resolve(__dirname, '..');
 const historical = execFileSync('git', ['show', '92b25d1ab0179ec7aca7cb54b7c5f8e49a209dfc:dist/pudl-windows.css'], { cwd: root, encoding: 'utf8' });
 const oldParts = [
@@ -79,4 +79,40 @@ test('ordinary band overlay rejects missing, changed, duplicate or already-overl
   }
   const updated = ordinaryBandBaseline(input.css, input.windows);
   assert.throws(() => ordinaryBandBaseline(updated.css, updated.windows), /Ordinary-band baseline token already exists/);
+});
+
+test('control relief overlay is reversible and preserves unrelated historical bytes', () => {
+  const input = ordinaryBandBaseline(historicalCSS, taskbarSizingBaseline(historical));
+  const output = controlReliefBaseline(input.css, input.windows);
+  assert.equal(controlReliefEdits.length, 4);
+  assert.equal(output.css.split('--relief-raise:').length, 2);
+  assert.ok(output.css.includes('--danger-rest-fg: color-mix(in srgb, var(--danger) 25%, var(--text));'));
+  assert.ok(output.css.includes('color: var(--danger-rest-fg, color-mix(in srgb, var(--danger) 92%, var(--text)));'));
+  assert.ok(output.windows.includes('color-mix(in srgb, var(--accent) 32%, color-mix(in srgb, var(--light) var(--lit), var(--surface-alt))),'));
+  const restored = { ...output };
+  for (const edit of [...controlReliefEdits].reverse()) {
+    assert.equal(restored[edit.file].split(edit.after).length, 2, 'only the control-relief replacement occurs once');
+    restored[edit.file] = restored[edit.file].replace(edit.after, edit.before);
+  }
+  for (const file of ['css', 'windows']) assert.deepEqual(Buffer.from(restored[file]), Buffer.from(input[file]), file + ' retains every unrelated historical byte');
+  assert.equal(revision, '92b25d1ab0179ec7aca7cb54b7c5f8e49a209dfc');
+  const loaded = loadBaseline(root);
+  assert.ok(loaded.get('dist/pudl.css').includes(Buffer.from('--relief-raise:')));
+  assert.ok(loaded.get('dist/pudl-windows.css').includes(Buffer.from('color-mix(in srgb, var(--light) var(--lit), var(--surface-alt))')));
+});
+
+test('control relief overlay rejects missing, changed, duplicate or already-overlaid inputs', () => {
+  const input = ordinaryBandBaseline(historicalCSS, taskbarSizingBaseline(historical));
+  for (const edit of controlReliefEdits) {
+    for (const replacement of ['', edit.before + edit.before, edit.before.replace(/\S/, '!')]) {
+      const changed = { ...input, [edit.file]: input[edit.file].replace(edit.before, replacement) };
+      assert.throws(() => controlReliefBaseline(changed.css, changed.windows), /Control-relief baseline declaration changed/);
+    }
+  }
+  for (const file of ['css', 'windows']) {
+    const changed = { ...input, [file]: input[file] + '\n--relief-raise: none;' };
+    assert.throws(() => controlReliefBaseline(changed.css, changed.windows), /Control-relief baseline token already exists/);
+  }
+  const updated = controlReliefBaseline(input.css, input.windows);
+  assert.throws(() => controlReliefBaseline(updated.css, updated.windows), /Control-relief baseline token already exists/);
 });

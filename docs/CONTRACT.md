@@ -81,6 +81,20 @@ Everything is in `dist/`. `pudl.css` and its `fonts/` are the language; everythi
 
 Every other custom property is internal.
 
+### Control relief
+
+Every control that can be pressed has the same depth, in light and dark, in every skin and palette. A raised face has a bright upper bevel, shades towards its foot and casts a shadow. A pushed face is darker, shadowed from above, and has a fine reflection along its foot. A filled primary button keeps its accent fill when pressed or latched, so that its label stays readable, and shows the state by its inner shadow. The state is shown by depth and needs no added accent mark.
+
+| Part | How it is drawn |
+|---|---|
+| Buttons, segments, toggles, menu and toolbar groups, window buttons | Raised, and pushed while pressed or chosen |
+| Unchosen tabs | Upper bevel and shaded foot, with no cast shadow, since they stand on a line |
+| Chosen connected tab | Flat and joined to its pane |
+| Inputs, checkboxes and tracks | Sunken |
+| Content | Flat |
+
+A skin keeps its own finish. The soft skins lay the shared relief over their own faces and edges. Bevel and Ink have flat faces with a bevel, and their raised and pushed fills differ strongly. Bevel adds the shared relief to its hard edges. Ink draws hard edges that reverse when pushed, and casts a hard offset shadow only while raised. The relief follows `--light`, `--shade`, `--lit` and `--depth`: `--lit` sets the strength of raised faces, highlights and reflections, and `--depth` that of cast and inner shadows and pushed fills. A project gets the relief from `--raise-grad`, `--raise-shadow` and `--raise-active-shadow`.
+
 ## Components
 
 Selection actions and margin notes have additional geometry and lifecycle rules in [ANNOTATIONS.md](ANNOTATIONS.md).
@@ -561,6 +575,8 @@ The window words that `data-win-text-<key>` and `win[key]` supply are listed by 
 Stack messages can include `{label}`, `{n}`, `{title}` and `{attention}`. Taskbar moves use `{title}`, `{position}` and `{count}`. Dock labels use `{edge}`, `{before}` and `{after}`. The rows for `data-win-text-*` above list defaults for many of these keys.
 
 On a window's Close button, PUDL translates the standard `aria-label="Close"` and keeps it up to date as the language changes. A custom name stays as written. The title and tooltip follow the label only when they matched its previous value.
+
+A minimized window's taskbar entry shows a hollow ring. On an individual entry where a glyph or picture takes the ring's place in the row, the ring stands in the leading padding and adds no width. Pinned entries and stacks keep their own marks.
 
 The taskbar accepts either a complete label or a single word for `win.minimized`. For example, both `{title} (minimiert)` and `minimiert` give `Notizen (minimiert)` for a window titled Notizen. The compact taskbar's minimized indicator uses `window-minimized` if supplied. Otherwise it uses the minimized wording without the title wrapper, or Minimized by default.
 

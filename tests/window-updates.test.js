@@ -10,6 +10,7 @@
      it; without a strip, no empty band;
    - a window's attention count keeps 4.5:1 on the taskbar and the tabs. */
 const { launch, ROOT, engine, settled } = require('./lib');
+const { png } = require('./glyph-paint');
 let failures = 0;
 function check(name, ok, detail) {
   console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail !== undefined && !ok ? ' ' + JSON.stringify(detail) : ''));
@@ -209,6 +210,295 @@ const TAGS = n => `<section class="win" data-win="tags" data-win-attention="${n}
       return out;
     }, theme);
     check(theme + ': a window\'s attention count reaches 4.5:1 on every ground it sits on', Object.values(ratios).every(r => r >= 4.5), ratios);
+  }
+
+  /* Focused attention badge coverage: all four variants (warn, danger, positive,
+     accent) across light and dark modes, all four palettes, all relief and
+     surface grounds, retained category cues, rendered stroke-background
+     contrast in ordinary modes, and solid badge borders in forced colors. */
+  for (const pal of ['bevel', 'gel', 'glaze']) {
+    await page.addStyleTag({ url: ROOT + '/dist/pudl-theme-' + pal + '.css' });
+  }
+  const groundFailures = [];
+  const cueFailures = [];
+  for (const theme of ['light', 'dark']) {
+    for (const palette of ['standard', 'bevel', 'gel', 'glaze']) {
+      const res = await page.evaluate(({ theme, palette }) => {
+        const root = document.documentElement;
+        root.dataset.theme = theme;
+        if (palette === 'standard') root.removeAttribute('data-palette');
+        else root.dataset.palette = palette;
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const probe = document.createElement('div'); document.body.appendChild(probe);
+        const resolveColor = c => {
+          probe.style.color = '';
+          probe.style.color = c;
+          if (!probe.style.color) return null;
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = getComputedStyle(probe).color;
+          ctx.fillRect(0, 0, 1, 1);
+          const d = ctx.getImageData(0, 0, 1, 1).data;
+          return [d[0], d[1], d[2], d[3] / 255];
+        };
+        const lum = c => c.slice(0, 3).map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); })
+          .reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const over = (fg, bg) => [0, 1, 2].map(i => fg[i] * fg[3] + bg[i] * (1 - fg[3]));
+        const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+        const cs = getComputedStyle(root);
+        const grounds = ['--raise-top', '--relief-face-mid', '--relief-face-foot', '--relief-face-hard', '--surface-alt', '--surface', '--recess-bg', '--raise-active-bg'];
+        const variants = ['warn', 'danger', 'positive', 'accent'];
+        const fails = [];
+        const sigs = {};
+        for (const v of variants) {
+          const badge = document.createElement('span');
+          badge.className = 'badge ' + v + ' win-item-attention';
+          badge.textContent = '3';
+          document.body.appendChild(badge);
+          const bs = getComputedStyle(badge);
+          const fg = resolveColor(bs.color), bg = resolveColor(bs.backgroundColor);
+          if (!fg || !bg) {
+            fails.push({ theme, palette, variant: v, missingBadgeColor: true });
+            badge.remove();
+            continue;
+          }
+          sigs[v] = fg.slice(0, 3).join(',') + '|' + bg.slice(0, 3).join(',');
+          for (const g of grounds) {
+            const rawG = cs.getPropertyValue(g).trim();
+            if (!rawG) {
+              fails.push({ theme, palette, variant: v, ground: g, missing: true });
+              continue;
+            }
+            const groundColor = resolveColor(rawG);
+            if (!groundColor) {
+              fails.push({ theme, palette, variant: v, ground: g, missing: true, rawG });
+              continue;
+            }
+            const rawRatio = cr(fg, over(bg, groundColor));
+            if (rawRatio < 4.5) fails.push({ theme, palette, variant: v, ground: g, ratio: rawRatio });
+          }
+          badge.remove();
+        }
+        probe.remove();
+        return { fails, uniqueSigs: new Set(Object.values(sigs)).size, sigs };
+      }, { theme, palette });
+      groundFailures.push(...res.fails);
+      if (res.uniqueSigs < 4) cueFailures.push({ theme, palette, sigs: res.sigs });
+    }
+  }
+  check('all four attention badge variants reach 4.5:1 on every required ground across light, dark, and companion palettes',
+    groundFailures.length === 0, groundFailures.slice(0, 12));
+  check('all four attention badge variants retain distinct category cues across modes and palettes',
+    cueFailures.length === 0, cueFailures);
+
+  /* Rendered stroke-background contrast on representative taskbar, stack, and dock states
+     in ordinary modes, followed by the separate solid badge border check in forced colors.
+     The dock row clones the live .win-dock-group structure emitted by pudl-windows.js. */
+  const strokeFailures = [];
+  const dockStructureFailures = [];
+  const probeStates = ['taskbar-raised', 'taskbar-active', 'stack', 'dock-rest', 'dock-selected'];
+  const probeVariants = ['warn', 'danger', 'positive', 'accent'];
+  const expectedProbeIds = probeStates.flatMap(st => probeVariants.map(v => st + '-' + v));
+  const dockCloned = await page.evaluate(variants => {
+    document.documentElement.removeAttribute('data-palette');
+    const liveDock = document.querySelector('.win-dock-group[data-dock-edge="left"]');
+    const liveList = liveDock && liveDock.querySelector('.tablist.win-dock-tablist');
+    const liveEntry = liveList && liveList.querySelector('.section-tab.win-dock-entry');
+    if (!liveDock || !liveList || !liveEntry) return { ok: false, reason: 'missing live dock DOM' };
+    const st = document.createElement('style');
+    st.id = '__wu-attn-probe';
+    st.textContent = 'body.__wu-hide-badge .__wu-probe-badge { color: transparent !important; } ' +
+      'body.__wu-hide-badge .__wu-probe-badge::before { opacity: 0 !important; } ' +
+      '#__wu-specimen { position: fixed; top: 8px; left: 8px; z-index: 9999; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--surface); border: 1px solid var(--border); } ' +
+      '#__wu-specimen .win-bar, #__wu-specimen .win-dock-group { position: static; width: auto; }';
+    document.head.appendChild(st);
+    const box = document.createElement('div');
+    box.id = '__wu-specimen';
+    const mkBadges = prefix => variants.map(v =>
+      `<span class="badge ${v} win-item-attention __wu-probe-badge" data-probe="${prefix}-${v}">8</span>`).join('');
+    box.innerHTML =
+      `<footer class="win-bar"><nav class="win-dock">` +
+      `<a class="win-tab" href="#r"><span class="win-item-title">Raised</span>${mkBadges('taskbar-raised')}</a>` +
+      `<a class="win-tab active" aria-current="true" href="#a"><span class="win-item-title">Active</span>${mkBadges('taskbar-active')}</a>` +
+      `<button class="win-tab" type="button" data-win-stack="grp"><span class="win-item-title">Stack</span>${mkBadges('stack')}</button>` +
+      `</nav></footer>`;
+    const dockGroup = liveDock.cloneNode(false);
+    dockGroup.hidden = false;
+    dockGroup.removeAttribute('id');
+    dockGroup.removeAttribute('style');
+    dockGroup.removeAttribute('data-dock-rail');
+    dockGroup.removeAttribute('data-dock-collapsed');
+    const tablist = liveList.cloneNode(false);
+    tablist.removeAttribute('id');
+    const makeDockEntry = (key, label, selected) => {
+      const entry = liveEntry.cloneNode(false);
+      entry.removeAttribute('id');
+      entry.setAttribute('data-dock-entry', key);
+      entry.toggleAttribute('data-selected', selected);
+      entry.removeAttribute('data-dock-only');
+      entry.removeAttribute('data-dock-boundary');
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('data-dock-key', key);
+      tab.setAttribute('aria-selected', String(selected));
+      tab.innerHTML = `<span class="win-item-title">${label}</span>${mkBadges(key)}`;
+      entry.appendChild(tab);
+      return entry;
+    };
+    tablist.appendChild(makeDockEntry('dock-rest', 'Dock', false));
+    tablist.appendChild(makeDockEntry('dock-selected', 'Selected', true));
+    dockGroup.appendChild(tablist);
+    box.appendChild(dockGroup);
+    document.body.appendChild(box);
+    return { ok: true };
+  }, probeVariants);
+  if (!dockCloned.ok) dockStructureFailures.push(dockCloned);
+  const relLum = rgb => rgb.map(v => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); })
+    .reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrastRgb = (a, b) => { const la = relLum(a), lb = relLum(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
+  const compositeOver = (fg, bg) => [0, 1, 2].map(i => Math.round(fg[i] * fg[3] + bg[i] * (1 - fg[3])));
+  for (const [theme, palette] of [['light', 'standard'], ['dark', 'standard'], ['dark', 'bevel'], ['dark', 'gel'], ['dark', 'glaze']]) {
+    await page.evaluate(({ theme, palette }) => {
+      document.documentElement.dataset.theme = theme;
+      if (palette === 'standard') document.documentElement.removeAttribute('data-palette');
+      else document.documentElement.dataset.palette = palette;
+    }, { theme, palette });
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const specBox = await page.locator('#__wu-specimen').boundingBox();
+    const clip = { x: Math.floor(specBox.x), y: Math.floor(specBox.y), width: Math.ceil(specBox.width), height: Math.ceil(specBox.height) };
+    const snap = await page.evaluate(c => {
+      const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const probe = document.createElement('span'); document.body.appendChild(probe);
+      const rgba = col => { probe.style.color = ''; probe.style.color = col; ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = getComputedStyle(probe).color; ctx.fillRect(0, 0, 1, 1); const d = ctx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+      const boxEl = document.getElementById('__wu-specimen');
+      const boxRect = boxEl.getBoundingClientRect();
+      const dockGroup = boxEl.querySelector('.win-dock-group');
+      const tablist = dockGroup && dockGroup.querySelector('.tablist.win-dock-tablist');
+      const restEntry = tablist && tablist.querySelector('.section-tab.win-dock-entry[data-dock-entry="dock-rest"]:not([data-selected])');
+      const selEntry = tablist && tablist.querySelector('.section-tab.win-dock-entry[data-dock-entry="dock-selected"][data-selected]');
+      const structureIssues = [];
+      if (!dockGroup || !tablist || !restEntry || !selEntry) {
+        structureIssues.push('missing dock structure elements');
+      } else {
+        const restCs = getComputedStyle(restEntry);
+        const selCs = getComputedStyle(selEntry);
+        const surfaceRgb = rgba(getComputedStyle(document.documentElement).getPropertyValue('--surface').trim());
+        const selBgRgb = rgba(selCs.backgroundColor);
+        const surfaceMatch = [0, 1, 2].every(i => Math.abs(surfaceRgb[i] - selBgRgb[i]) <= 1);
+        const listRect = tablist.getBoundingClientRect();
+        const restRect = restEntry.getBoundingClientRect();
+        const selRect = selEntry.getBoundingClientRect();
+        if (restCs.backgroundImage === 'none') structureIssues.push('inactive dock tab lacks raised gradient paint');
+        if (restCs.boxShadow === 'none') structureIssues.push('inactive dock tab lacks raised relief shadow');
+        if (parseFloat(restCs.marginBottom) < 1) structureIssues.push('inactive dock tab does not stand above baseline: marginBottom=' + restCs.marginBottom);
+        if (selCs.backgroundImage !== 'none') structureIssues.push('selected dock tab should use flat surface, got backgroundImage=' + selCs.backgroundImage);
+        if (selCs.boxShadow !== 'none') structureIssues.push('selected dock tab should have flat boxShadow=none, got ' + selCs.boxShadow);
+        if (!surfaceMatch) structureIssues.push('selected dock tab background does not match --surface: ' + selBgRgb.join(',') + ' vs ' + surfaceRgb.join(','));
+        if (parseFloat(selCs.borderBottomWidth) !== 0 || parseFloat(selCs.marginBottom) !== 0) {
+          structureIssues.push('selected dock tab lacks open bottom join: borderBottom=' + selCs.borderBottomWidth + ' marginBottom=' + selCs.marginBottom);
+        }
+        if (Math.abs(selRect.bottom - listRect.bottom) > 0.5 || selRect.bottom <= restRect.bottom + 0.5) {
+          structureIssues.push('selected dock tab bottom does not open the baseline past inactive tab: sel=' + selRect.bottom + ' rest=' + restRect.bottom + ' list=' + listRect.bottom);
+        }
+        if (tablist.scrollWidth > tablist.clientWidth + 1) {
+          structureIssues.push('dock tablist overflows horizontally: scrollWidth=' + tablist.scrollWidth + ' clientWidth=' + tablist.clientWidth);
+        }
+      }
+      const fitsInside = (inner, outer) =>
+        inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5 &&
+        inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
+      const items = [...document.querySelectorAll('.__wu-probe-badge')].map(el => {
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        const tabEl = el.closest('[role="tab"], .win-tab');
+        const entryEl = el.closest('.win-dock-entry');
+        if (r.width <= 0 || r.height <= 0 || cs.visibility !== 'visible' || parseFloat(cs.opacity) <= 0) {
+          structureIssues.push('badge hidden or empty: ' + el.dataset.probe);
+        }
+        if (!fitsInside(r, boxRect) || (tabEl && !fitsInside(r, tabEl.getBoundingClientRect())) ||
+            (entryEl && (!fitsInside(r, entryEl.getBoundingClientRect()) || !fitsInside(r, tablist.getBoundingClientRect()) || !fitsInside(r, dockGroup.getBoundingClientRect())))) {
+          structureIssues.push('badge clipped: ' + el.dataset.probe);
+        }
+        return { id: el.dataset.probe, fg: rgba(cs.color), x: r.left - c.x, y: r.top - c.y, w: r.width, h: r.height };
+      });
+      probe.remove();
+      return { items, structureIssues };
+    }, clip);
+    if (snap.structureIssues.length > 0) {
+      dockStructureFailures.push({ theme, palette, issues: snap.structureIssues });
+    }
+    const meta = snap.items;
+    const foundIds = new Set(meta.map(item => item.id));
+    const missingIds = expectedProbeIds.filter(id => !foundIds.has(id));
+    if (meta.length !== expectedProbeIds.length || missingIds.length > 0) {
+      strokeFailures.push({ theme, palette, found: meta.length, expected: expectedProbeIds.length, missingIds });
+    }
+    const normImg = png(await page.screenshot({ clip }));
+    await page.evaluate(() => document.body.classList.add('__wu-hide-badge'));
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const bgImg = png(await page.screenshot({ clip }));
+    await page.evaluate(() => document.body.classList.remove('__wu-hide-badge'));
+    for (const item of meta) {
+      const x0 = Math.max(0, Math.floor(item.x) + 1), x1 = Math.min(normImg.width - 1, Math.ceil(item.x + item.w) - 2);
+      const y0 = Math.max(0, Math.floor(item.y) + 1), y1 = Math.min(normImg.height - 1, Math.ceil(item.y + item.h) - 2);
+      let strokes = 0, minCr = Infinity;
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const n = normImg.pixel(x, y), b = bgImg.pixel(x, y);
+          if (Math.max(Math.abs(n[0] - b[0]), Math.abs(n[1] - b[1]), Math.abs(n[2] - b[2])) >= 10) {
+            strokes++;
+            const cr = contrastRgb(compositeOver(item.fg, b), b);
+            if (cr < minCr) minCr = cr;
+          }
+        }
+      }
+      if (strokes === 0 || minCr < 4.5) {
+        strokeFailures.push({ theme, palette, id: item.id, strokes, minCr: strokes ? minCr : 0 });
+      }
+    }
+  }
+  check('dock specimen uses real dock tab structure with raised inactive tab, flat open-join selected tab, and unclipped badges',
+    dockStructureFailures.length === 0, dockStructureFailures.slice(0, 10));
+  check('rendered attention badge strokes reach 4.5:1 across taskbar, stack, and dock states in ordinary modes',
+    strokeFailures.length === 0, strokeFailures.slice(0, 10));
+
+  await page.evaluate(() => document.documentElement.removeAttribute('data-palette'));
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const fcResult = await page.evaluate(expectedIds => {
+    const active = matchMedia('(forced-colors: active)').matches;
+    const badges = [...document.querySelectorAll('.__wu-probe-badge')];
+    const foundIds = new Set(badges.map(el => el.dataset.probe));
+    const missingIds = expectedIds.filter(id => !foundIds.has(id));
+    if (!active) {
+      return { active: false, found: badges.length, expected: expectedIds.length, missingIds, missingBorder: [] };
+    }
+    const missingBorder = [];
+    for (const el of badges) {
+      const s = getComputedStyle(el);
+      const ok = parseFloat(s.borderTopWidth) >= 1 && s.borderTopStyle === 'solid' &&
+        parseFloat(s.borderRightWidth) >= 1 && s.borderRightStyle === 'solid' &&
+        parseFloat(s.borderBottomWidth) >= 1 && s.borderBottomStyle === 'solid' &&
+        parseFloat(s.borderLeftWidth) >= 1 && s.borderLeftStyle === 'solid';
+      if (!ok) {
+        missingBorder.push({
+          id: el.dataset.probe,
+          border: [s.borderTopWidth, s.borderTopStyle, s.borderRightWidth, s.borderRightStyle, s.borderBottomWidth, s.borderBottomStyle, s.borderLeftWidth, s.borderLeftStyle].join(' ')
+        });
+      }
+    }
+    return { active: true, found: badges.length, expected: expectedIds.length, missingIds, missingBorder };
+  }, expectedProbeIds);
+  await page.emulateMedia({ forcedColors: 'none' });
+  await page.evaluate(() => { const s = document.getElementById('__wu-specimen'); if (s) s.remove(); const st = document.getElementById('__wu-attn-probe'); if (st) st.remove(); });
+  if (!fcResult.active) {
+    if (fcResult.found !== fcResult.expected || fcResult.missingIds.length > 0) {
+      check('forced colors: expected attention badges are present', false, { engine, ...fcResult });
+    }
+    console.log('SKIP forced colors: emulation unsupported (forced-colors: active is inactive in ' + engine + ') ' + JSON.stringify({ engine, found: fcResult.found, expected: fcResult.expected }));
+  } else {
+    check('forced colors: all expected attention badges keep a solid border',
+      fcResult.found === fcResult.expected && fcResult.missingIds.length === 0 && fcResult.missingBorder.length === 0, fcResult);
   }
 
   check('no page errors occurred', !errors.length, errors);
