@@ -22,15 +22,69 @@ function check(name, ok, extra) {
 
     const seg = await p.evaluate(() => {
       const [on, off] = document.querySelectorAll('.seg')[0].querySelectorAll('button');
-      const s = el => getComputedStyle(el).boxShadow;
-      return { on: s(on), off: s(off) };
+      const cs = el => {
+        const s = getComputedStyle(el);
+        return { shadow: s.boxShadow, borderTopColor: s.borderTopColor, borderTopWidth: s.borderTopWidth, borderTopStyle: s.borderTopStyle };
+      };
+      const probe = document.createElement('span');
+      document.body.appendChild(probe);
+      const resolve = token => {
+        probe.style.color = getComputedStyle(document.documentElement).getPropertyValue(token);
+        return getComputedStyle(probe).color;
+      };
+      const tokens = { raiseBorder: resolve('--raise-border'), raiseBorderHover: resolve('--raise-border-hover') };
+      probe.remove();
+      return { on: cs(on), off: cs(off), tokens };
     });
-    /* A segmented control is a row of keys (0.72.0): the others are
-       raised, the lit edge inside and a shadow cast outside, and the
-       chosen one is pressed in, its only shadow inside its top edge. */
-    check(theme + ': the other segments are raised and the chosen one is pressed in',
-          seg.off.split(/,(?![^(]*\))/).length === 2 && /inset/.test(seg.off.split(/,(?![^(]*\))/)[0]) && !/inset/.test(seg.off.split(/,(?![^(]*\))/)[1]) &&
-          seg.on.split(/,(?![^(]*\))/).length === 1 && /inset/.test(seg.on), JSON.stringify(seg));
+    const parseShadows = value => {
+      if (!value || value === 'none') return [];
+      return value.split(/,(?![^(]*\))/).map(part => {
+        const raw = part.trim();
+        const inset = /\binset\b/.test(raw);
+        const invisible = /\b(?:rgba|hsla)\([^)]*,\s*0(?:\.0+)?\s*\)|\/\s*0(?:\.0+)?\s*\)/.test(raw);
+        const stripped = raw
+          .replace(/\b(?:rgba?|hsla?|color|oklab|oklch|lab|lch)\([^)]*\)/gi, ' ')
+          .replace(/#[0-9a-f]+/gi, ' ')
+          .replace(/\binset\b/g, ' ');
+        const nums = (stripped.match(/-?\d+(?:\.\d+)?(?:px)?/g) || []).map(n => parseFloat(n));
+        return { inset, invisible, x: nums[0] || 0, y: nums[1] || 0, blur: nums[2] || 0, spread: nums[3] || 0, raw };
+      });
+    };
+    const isRaised = value => {
+      const layers = parseShadows(value);
+      if (layers.length < 3 || layers.some(l => l.invisible)) return false;
+      const hasHighlight = layers.some(l => l.inset && l.y > 0 && l.blur === 0);
+      const hasFoot = layers.some(l => l.inset && l.y < 0);
+      const hasCast = layers.some(l => !l.inset && l.y > 0);
+      return hasHighlight && hasFoot && hasCast;
+    };
+    const isPressed = value => {
+      const layers = parseShadows(value);
+      if (layers.length < 2 || layers.some(l => l.invisible)) return false;
+      const noCast = layers.every(l => l.inset);
+      const hasHollow = layers.some(l => l.inset && l.y > 0 && l.blur > 0);
+      const hasEcho = layers.some(l => l.inset && l.y < 0);
+      return noCast && hasHollow && hasEcho;
+    };
+    /* A segmented control is a row of keys: unselected keys are raised with an
+       upper inset highlight, lower inset foot, and outer cast shadow; the
+       chosen key is pressed in with a reversed upper hollow, lower reflection,
+       no outer cast shadow, and a stronger selected outline. */
+    const selectedOutlineOk =
+      seg.on.borderTopStyle === 'solid' && parseFloat(seg.on.borderTopWidth) >= 1 &&
+      seg.on.borderTopColor === seg.tokens.raiseBorderHover &&
+      seg.off.borderTopColor === seg.tokens.raiseBorder &&
+      seg.on.borderTopColor !== seg.off.borderTopColor;
+    /* Negative controls ensure flattened, partial, or reversed shadows cannot pass. */
+    const negControlsOk =
+      !isRaised('none') && !isPressed('none') &&
+      !isRaised('0px 0px 0px 1px rgb(0, 0, 0)') && !isPressed('0px 0px 0px 1px rgb(0, 0, 0)') &&
+      !isRaised(seg.on.shadow) && !isPressed(seg.off.shadow) &&
+      !isRaised('inset 0px 1px 0px rgb(255, 255, 255), inset 0px -1px 0px rgb(0, 0, 0)') &&
+      !isPressed('inset 0px 2px 4px rgb(0, 0, 0), inset 0px -1px 0px rgb(255, 255, 255), 0px 2px 3px rgb(0, 0, 0)');
+    check(theme + ': the other segments are raised and the chosen one is pressed in with its selected outline',
+          isRaised(seg.off.shadow) && isPressed(seg.on.shadow) && selectedOutlineOk && negControlsOk,
+          JSON.stringify({ seg, selectedOutlineOk, negControlsOk }));
 
     /* A segmented control of links on the topbar keeps its own text colour. */
     const onBar = await p.evaluate(() => {

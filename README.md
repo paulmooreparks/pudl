@@ -140,7 +140,7 @@ With floating windows as well:
 
 ```html
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-windows.css"
-      integrity="sha384-voh/TFyD7C0h/gdz8y5v0+riWQVJfDnPjOUfM61RJO1FjBDk5CgKR/0elO+jHh6R"
+      integrity="sha384-u3EWxW2M8+e6iACmv6+0M0MXNYJrCvl2ezZ1jv0B/TaYmU1INdBaVzG+DO2PH5W1"
       crossorigin="anonymous">
 <script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-windows.js" defer
         integrity="sha384-rQQaWXiILvBIOGM+5/8mbXAm9pGLYllYSQTk//lHAkUvI25DWIa1VOE7RGWfQA56"
