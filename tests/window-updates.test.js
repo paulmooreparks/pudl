@@ -291,19 +291,25 @@ const TAGS = n => `<section class="win" data-win="tags" data-win-attention="${n}
     cueFailures.length === 0, cueFailures);
 
   /* Rendered stroke-background contrast on representative taskbar, stack, and dock states
-     in ordinary modes, followed by the separate solid badge border check in forced colors. */
+     in ordinary modes, followed by the separate solid badge border check in forced colors.
+     The dock row clones the live .win-dock-group structure emitted by pudl-windows.js. */
   const strokeFailures = [];
+  const dockStructureFailures = [];
   const probeStates = ['taskbar-raised', 'taskbar-active', 'stack', 'dock-rest', 'dock-selected'];
   const probeVariants = ['warn', 'danger', 'positive', 'accent'];
   const expectedProbeIds = probeStates.flatMap(st => probeVariants.map(v => st + '-' + v));
-  await page.evaluate(variants => {
+  const dockCloned = await page.evaluate(variants => {
     document.documentElement.removeAttribute('data-palette');
+    const liveDock = document.querySelector('.win-dock-group[data-dock-edge="left"]');
+    const liveList = liveDock && liveDock.querySelector('.tablist.win-dock-tablist');
+    const liveEntry = liveList && liveList.querySelector('.section-tab.win-dock-entry');
+    if (!liveDock || !liveList || !liveEntry) return { ok: false, reason: 'missing live dock DOM' };
     const st = document.createElement('style');
     st.id = '__wu-attn-probe';
     st.textContent = 'body.__wu-hide-badge .__wu-probe-badge { color: transparent !important; } ' +
       'body.__wu-hide-badge .__wu-probe-badge::before { opacity: 0 !important; } ' +
       '#__wu-specimen { position: fixed; top: 8px; left: 8px; z-index: 9999; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--surface); border: 1px solid var(--border); } ' +
-      '#__wu-specimen .win-bar, #__wu-specimen .win-dock-group { position: static; }';
+      '#__wu-specimen .win-bar, #__wu-specimen .win-dock-group { position: static; width: auto; }';
     document.head.appendChild(st);
     const box = document.createElement('div');
     box.id = '__wu-specimen';
@@ -314,13 +320,39 @@ const TAGS = n => `<section class="win" data-win="tags" data-win-attention="${n}
       `<a class="win-tab" href="#r"><span class="win-item-title">Raised</span>${mkBadges('taskbar-raised')}</a>` +
       `<a class="win-tab active" aria-current="true" href="#a"><span class="win-item-title">Active</span>${mkBadges('taskbar-active')}</a>` +
       `<button class="win-tab" type="button" data-win-stack="grp"><span class="win-item-title">Stack</span>${mkBadges('stack')}</button>` +
-      `</nav></footer>` +
-      `<div class="win-dock-group" data-dock-edge="left"><div class="win-dock-bar" role="tablist">` +
-      `<button type="button" role="tab" aria-selected="false"><span class="win-item-title">Dock</span>${mkBadges('dock-rest')}</button>` +
-      `<button type="button" role="tab" aria-selected="true"><span class="win-item-title">DockSel</span>${mkBadges('dock-selected')}</button>` +
-      `</div></div>`;
+      `</nav></footer>`;
+    const dockGroup = liveDock.cloneNode(false);
+    dockGroup.hidden = false;
+    dockGroup.removeAttribute('id');
+    dockGroup.removeAttribute('style');
+    dockGroup.removeAttribute('data-dock-rail');
+    dockGroup.removeAttribute('data-dock-collapsed');
+    const tablist = liveList.cloneNode(false);
+    tablist.removeAttribute('id');
+    const makeDockEntry = (key, label, selected) => {
+      const entry = liveEntry.cloneNode(false);
+      entry.removeAttribute('id');
+      entry.setAttribute('data-dock-entry', key);
+      entry.toggleAttribute('data-selected', selected);
+      entry.removeAttribute('data-dock-only');
+      entry.removeAttribute('data-dock-boundary');
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('data-dock-key', key);
+      tab.setAttribute('aria-selected', String(selected));
+      tab.innerHTML = `<span class="win-item-title">${label}</span>${mkBadges(key)}`;
+      entry.appendChild(tab);
+      return entry;
+    };
+    tablist.appendChild(makeDockEntry('dock-rest', 'Dock', false));
+    tablist.appendChild(makeDockEntry('dock-selected', 'Selected', true));
+    dockGroup.appendChild(tablist);
+    box.appendChild(dockGroup);
     document.body.appendChild(box);
+    return { ok: true };
   }, probeVariants);
+  if (!dockCloned.ok) dockStructureFailures.push(dockCloned);
   const relLum = rgb => rgb.map(v => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); })
     .reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
   const contrastRgb = (a, b) => { const la = relLum(a), lb = relLum(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
@@ -334,17 +366,68 @@ const TAGS = n => `<section class="win" data-win="tags" data-win-attention="${n}
     await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     const specBox = await page.locator('#__wu-specimen').boundingBox();
     const clip = { x: Math.floor(specBox.x), y: Math.floor(specBox.y), width: Math.ceil(specBox.width), height: Math.ceil(specBox.height) };
-    const meta = await page.evaluate(c => {
+    const snap = await page.evaluate(c => {
       const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
       const probe = document.createElement('span'); document.body.appendChild(probe);
       const rgba = col => { probe.style.color = ''; probe.style.color = col; ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = getComputedStyle(probe).color; ctx.fillRect(0, 0, 1, 1); const d = ctx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+      const boxEl = document.getElementById('__wu-specimen');
+      const boxRect = boxEl.getBoundingClientRect();
+      const dockGroup = boxEl.querySelector('.win-dock-group');
+      const tablist = dockGroup && dockGroup.querySelector('.tablist.win-dock-tablist');
+      const restEntry = tablist && tablist.querySelector('.section-tab.win-dock-entry[data-dock-entry="dock-rest"]:not([data-selected])');
+      const selEntry = tablist && tablist.querySelector('.section-tab.win-dock-entry[data-dock-entry="dock-selected"][data-selected]');
+      const structureIssues = [];
+      if (!dockGroup || !tablist || !restEntry || !selEntry) {
+        structureIssues.push('missing dock structure elements');
+      } else {
+        const restCs = getComputedStyle(restEntry);
+        const selCs = getComputedStyle(selEntry);
+        const surfaceRgb = rgba(getComputedStyle(document.documentElement).getPropertyValue('--surface').trim());
+        const selBgRgb = rgba(selCs.backgroundColor);
+        const surfaceMatch = [0, 1, 2].every(i => Math.abs(surfaceRgb[i] - selBgRgb[i]) <= 1);
+        const listRect = tablist.getBoundingClientRect();
+        const restRect = restEntry.getBoundingClientRect();
+        const selRect = selEntry.getBoundingClientRect();
+        if (restCs.backgroundImage === 'none') structureIssues.push('inactive dock tab lacks raised gradient paint');
+        if (restCs.boxShadow === 'none') structureIssues.push('inactive dock tab lacks raised relief shadow');
+        if (parseFloat(restCs.marginBottom) < 1) structureIssues.push('inactive dock tab does not stand above baseline: marginBottom=' + restCs.marginBottom);
+        if (selCs.backgroundImage !== 'none') structureIssues.push('selected dock tab should use flat surface, got backgroundImage=' + selCs.backgroundImage);
+        if (selCs.boxShadow !== 'none') structureIssues.push('selected dock tab should have flat boxShadow=none, got ' + selCs.boxShadow);
+        if (!surfaceMatch) structureIssues.push('selected dock tab background does not match --surface: ' + selBgRgb.join(',') + ' vs ' + surfaceRgb.join(','));
+        if (parseFloat(selCs.borderBottomWidth) !== 0 || parseFloat(selCs.marginBottom) !== 0) {
+          structureIssues.push('selected dock tab lacks open bottom join: borderBottom=' + selCs.borderBottomWidth + ' marginBottom=' + selCs.marginBottom);
+        }
+        if (Math.abs(selRect.bottom - listRect.bottom) > 0.5 || selRect.bottom <= restRect.bottom + 0.5) {
+          structureIssues.push('selected dock tab bottom does not open the baseline past inactive tab: sel=' + selRect.bottom + ' rest=' + restRect.bottom + ' list=' + listRect.bottom);
+        }
+        if (tablist.scrollWidth > tablist.clientWidth + 1) {
+          structureIssues.push('dock tablist overflows horizontally: scrollWidth=' + tablist.scrollWidth + ' clientWidth=' + tablist.clientWidth);
+        }
+      }
+      const fitsInside = (inner, outer) =>
+        inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5 &&
+        inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
       const items = [...document.querySelectorAll('.__wu-probe-badge')].map(el => {
         const r = el.getBoundingClientRect();
-        return { id: el.dataset.probe, fg: rgba(getComputedStyle(el).color), x: r.left - c.x, y: r.top - c.y, w: r.width, h: r.height };
+        const cs = getComputedStyle(el);
+        const tabEl = el.closest('[role="tab"], .win-tab');
+        const entryEl = el.closest('.win-dock-entry');
+        if (r.width <= 0 || r.height <= 0 || cs.visibility !== 'visible' || parseFloat(cs.opacity) <= 0) {
+          structureIssues.push('badge hidden or empty: ' + el.dataset.probe);
+        }
+        if (!fitsInside(r, boxRect) || (tabEl && !fitsInside(r, tabEl.getBoundingClientRect())) ||
+            (entryEl && (!fitsInside(r, entryEl.getBoundingClientRect()) || !fitsInside(r, tablist.getBoundingClientRect()) || !fitsInside(r, dockGroup.getBoundingClientRect())))) {
+          structureIssues.push('badge clipped: ' + el.dataset.probe);
+        }
+        return { id: el.dataset.probe, fg: rgba(cs.color), x: r.left - c.x, y: r.top - c.y, w: r.width, h: r.height };
       });
       probe.remove();
-      return items;
+      return { items, structureIssues };
     }, clip);
+    if (snap.structureIssues.length > 0) {
+      dockStructureFailures.push({ theme, palette, issues: snap.structureIssues });
+    }
+    const meta = snap.items;
     const foundIds = new Set(meta.map(item => item.id));
     const missingIds = expectedProbeIds.filter(id => !foundIds.has(id));
     if (meta.length !== expectedProbeIds.length || missingIds.length > 0) {
@@ -374,6 +457,8 @@ const TAGS = n => `<section class="win" data-win="tags" data-win-attention="${n}
       }
     }
   }
+  check('dock specimen uses real dock tab structure with raised inactive tab, flat open-join selected tab, and unclipped badges',
+    dockStructureFailures.length === 0, dockStructureFailures.slice(0, 10));
   check('rendered attention badge strokes reach 4.5:1 across taskbar, stack, and dock states in ordinary modes',
     strokeFailures.length === 0, strokeFailures.slice(0, 10));
 

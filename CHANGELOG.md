@@ -7,6 +7,7 @@
 - Danger labels are paler in dark mode, and are easier to read when a danger button is hovered, pressed or latched.
 - A minimized window's taskbar entry that shows a glyph or picture now has the hollow ring too, without taking any more width. The ring is drawn in forced colors. Labels on minimized entries are stronger.
 - A control with keyboard focus now adds the focus ring to its raised or pushed depth, where the ring used to flatten it.
+- Window attention counts now use an opaque tint so the numbers stay readable on raised and pressed tabs.
 
 No markup or script change is needed. Upgrade the complete matching distribution, including any skin stylesheet you load. CDN users update the pinned version and integrity hashes together. Look over any styling of your own that sits on or beside PUDL's controls.
 

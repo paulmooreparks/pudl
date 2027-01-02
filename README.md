@@ -12,7 +12,7 @@ The web implementation is a stylesheet, a small theme script and a font, with op
 
 ## Release 0.118.0
 
-[PUDL 0.118.0](https://github.com/paulmooreparks/pudl/releases/tag/v0.118.0) changes how controls look. Every control that can be pressed has deeper relief, in light and dark, in every skin and palette, and warning labels are easier to read. A minimized window's taskbar entry shows its hollow ring even beside a glyph or picture. No markup or script change is needed. Replace the complete matching distribution.
+[PUDL 0.118.0](https://github.com/paulmooreparks/pudl/releases/tag/v0.118.0) changes how controls look. Every control that can be pressed has deeper relief, in light and dark, in every skin and palette, and warning labels are easier to read. A minimized window's taskbar entry shows its hollow ring even beside a glyph or picture. Window attention counts now use an opaque tint so the numbers stay readable on raised and pressed tabs. No markup or script change is needed. Replace the complete matching distribution.
 
 [PUDL 0.117.2](https://github.com/paulmooreparks/pudl/releases/tag/v0.117.2) restores two outlines. A pressed or selected segment keeps its outline. The selected tab’s border continues along the edge of the pane, leaving the join open. No markup changes are needed. Replace the complete matching distribution.
 
