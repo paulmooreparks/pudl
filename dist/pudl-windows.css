@@ -53,7 +53,7 @@
    without a rule under the bar, which read as a divider. */
 [data-theme="dark"] {
   --win-active-bg: linear-gradient(
-      color-mix(in srgb, var(--accent) 32%, var(--raise-top)),
+      color-mix(in srgb, var(--accent) 32%, color-mix(in srgb, var(--light) var(--lit), var(--surface-alt))),
       color-mix(in srgb, var(--accent) 20%, var(--surface-alt)));
   --win-active-fg: var(--text);
   --win-active-border: color-mix(in srgb, var(--accent) 55%, var(--raise-border));
@@ -538,6 +538,7 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   margin-inline-start: -4px; margin-inline-end: auto;
 }
+[data-theme="dark"] .win-title-detail { opacity: .92; }
 .win-title-detail::before { content: var(--win-title-sep, " · "); white-space: pre; }
 .win[data-win-edge] .win-title-detail { font-size: var(--text-sm); }
 .win-item-detail { font-weight: 500; opacity: .8; min-width: 7ch; max-width: 40%; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -828,11 +829,26 @@
   outline: 2px solid var(--accent); outline-offset: 1px;
 }
 .win-tab[aria-current="true"][data-menu-for] { background: var(--raise-active-bg); }
-.win-tab.minimized { color: var(--text-muted); }
+/* A minimized tab is quieter than an open one and still readable on the
+   raised face. */
+.win-tab.minimized { color: color-mix(in srgb, var(--text) 90%, var(--surface-alt)); }
+.win-tab.minimized > .win-item-detail { opacity: 1; }
 .win-tab.minimized::before {
   background: var(--text-muted);
   -webkit-mask-image: var(--glyph-ring);
   mask-image: var(--glyph-ring);
+}
+/* A glyph or picture takes the marker's place, so a minimized entry shows
+   its ring in the leading padding, where it adds no width. A pinned entry
+   already keeps a marker in the row. */
+.win-tab.minimized:not(.win-stack, [data-win-pin]):has(.win-item-glyph:not([hidden]), .win-item-icon) { position: relative; }
+.win-tab.minimized:not(.win-stack, [data-win-pin]):has(.win-item-glyph:not([hidden]), .win-item-icon)::before {
+  display: block; position: absolute; inset-inline-start: -1px; top: 50%; translate: 0 -50%;
+}
+/* The folded bar without priority has only 6px there, so its ring is
+   smaller and centred in it. */
+.win-bar[data-win-bar-glyphs]:not([data-win-bar-priority]) .win-tab.minimized:not(.win-stack, [data-win-pin]):has(.win-item-glyph:not([hidden]), .win-item-icon)::before {
+  width: 7px; height: 7px; inset-inline-start: -.5px;
 }
 
 .win-stack { cursor: pointer; font-family: inherit; }
@@ -1017,6 +1033,7 @@
   /* The glyphs are masks, painted in the colour the system has set. */
   .win-btn[data-win-action]::before { forced-color-adjust: none; background: ButtonText; }
   .win-tab::before, .md-row-child .md-item::before { forced-color-adjust: none; background: CanvasText; }
+  .win-tab.minimized::before { background: CanvasText; }
   .win-tab[aria-current="true"]::before, .win-tab[aria-current="true"] .win-item-glyph { background: HighlightText; }
   .win-stack[aria-current="true"] .win-item-attention { color: HighlightText; border-color: HighlightText; background: Highlight; }
   :is(.win-stack, .win-tab)[aria-current="true"] .win-item-count { color: HighlightText; border-color: HighlightText; background: Highlight; }
@@ -1086,3 +1103,10 @@
 @media(pointer:coarse) { .win-bar[data-win-bar-priority] .win-dock > .win-tab[data-win-tab-glyph] { min-width:40px; } }
 
 .win-bar[data-win-bar-full-stack] { --win-bar-current-floor:120px; }
+
+/* A focus ring is added to a window control's depth and never replaces it. */
+.win-btn:focus-visible, .win-tab:focus-visible:not([aria-current="true"]) { box-shadow: var(--raise-shadow), 0 0 0 var(--focus-ring-width, 3px) var(--focus-ring); }
+.win.active > .win-head .win-btn:focus-visible { box-shadow: var(--raise-shadow), var(--win-chrome-focus-shadow, 0 0 0 var(--focus-ring-width, 3px) var(--focus-ring)); }
+.win-btn:active:focus-visible, .win-tab:focus-visible[aria-current="true"], .win-tab:active:focus-visible,
+.win-snap .win-snap-zone:active:focus-visible { box-shadow: var(--raise-active-shadow), 0 0 0 var(--focus-ring-width, 3px) var(--focus-ring); }
+.win.active > .win-head .win-btn:active:focus-visible { box-shadow: var(--raise-active-shadow), var(--win-chrome-focus-shadow, 0 0 0 var(--focus-ring-width, 3px) var(--focus-ring)); }

@@ -5,7 +5,7 @@
 /* Generated candidate skin. Rendered conformance is a separate gate. */
 :root:where([data-skin="glass"]) {
   --button-radius: var(--radius-sm);
-  --danger-hover-fill: var(--danger);
+  --danger-hover-fill: color-mix(in srgb, var(--light) var(--relief-danger-lift), var(--danger));
   --danger-rest-fg: color-mix(in srgb, var(--danger) 80%, var(--text));
   --dismiss-radius: var(--radius-sm);
   --entry-shadow: inset 0 1px 3px color-mix(in srgb, var(--shade) 28%, transparent);
@@ -13,27 +13,31 @@
   --focus-ring-danger: color-mix(in srgb, var(--danger) 80%, var(--text));
   --focus-ring-width: 2px;
   --overlay-shadow: 0 -1px 0 color-mix(in srgb, var(--light) 65%, transparent), 0 10px 32px color-mix(in srgb, var(--shade) 30%, transparent);
-  --primary-active-shadow: inset 0 1px 4px color-mix(in srgb, var(--shade) 40%, transparent);
+  --primary-active-shadow: var(--relief-press-fill);
   --primary-fill: var(--accent);
   --primary-hover-fill: var(--accent-hover);
-  --primary-pressed-shadow: inset 0 1px 4px color-mix(in srgb, var(--shade) 40%, transparent);
+  --primary-pressed-shadow: var(--relief-press-fill);
   --radius: 14px;
   --radius-pill: 999px;
   --radius-sm: 7px;
   --radius-xs: 4px;
-  --raise-active-bg: color-mix(in srgb, var(--accent) 16%, var(--surface-alt));
-  --raise-active-shadow: inset 0 1px 4px color-mix(in srgb, var(--shade) 35%, transparent);
+  --raise-active-bg: color-mix(in srgb, var(--accent) calc(16% * var(--relief-tint)), var(--relief-pushed-hard));
+  --raise-active-shadow: var(--relief-press);
   --raise-border: color-mix(in srgb, var(--text) 65%, var(--surface));
   --raise-border-hover: var(--text);
-  --raise-grad: linear-gradient(to bottom, var(--surface), color-mix(in srgb, var(--accent) 6%, var(--surface-alt)));
-  --raise-grad-hover: linear-gradient(to bottom, var(--surface), color-mix(in srgb, var(--accent) 14%, var(--surface-alt)));
-  --raise-shadow: inset 0 1px 0 var(--light), inset 0 -1px 0 color-mix(in srgb, var(--light) 30%, transparent), 0 2px 4px color-mix(in srgb, var(--shade) 24%, transparent);
+  --raise-grad: linear-gradient(var(--relief-veil), var(--relief-veil)), linear-gradient(to bottom, var(--surface), color-mix(in srgb, var(--accent) 6%, var(--surface-alt)));
+  --raise-grad-hover: linear-gradient(var(--relief-veil), var(--relief-veil)), linear-gradient(to bottom, var(--surface), color-mix(in srgb, var(--accent) 14%, var(--surface-alt)));
+  --raise-shadow: var(--relief-raise), inset 0 1px 0 var(--light), inset 0 -1px 0 color-mix(in srgb, var(--light) 30%, transparent), 0 2px 4px color-mix(in srgb, var(--shade) 24%, transparent);
   --recess-shadow: inset 0 1px 3px color-mix(in srgb, var(--shade) 24%, transparent);
-  --shadow-btn-primary: inset 0 1px 0 color-mix(in srgb, var(--light) 65%, transparent), 0 2px 4px color-mix(in srgb, var(--shade) 24%, transparent);
+  --shadow-btn-primary: var(--relief-raise), inset 0 1px 0 color-mix(in srgb, var(--light) 65%, transparent), 0 2px 4px color-mix(in srgb, var(--shade) 24%, transparent);
   --shadow-card: 0 -1px 0 color-mix(in srgb, var(--light) 65%, transparent), 0 4px 12px color-mix(in srgb, var(--shade) 18%, transparent);
   --shadow-dialog: 0 -1px 0 color-mix(in srgb, var(--light) 65%, transparent), 0 18px 48px color-mix(in srgb, var(--shade) 35%, transparent);
+  --snap-current-shadow: var(--relief-press);
   --surface-edge-shadow: inset 0 1px 0 var(--light);
+  --tb-active-shadow: inset 0 2px 4px color-mix(in srgb, var(--shade) 75%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--tb-fg) 26%, transparent);
+  --tb-chip-shadow: inset 0 1px 0 color-mix(in srgb, var(--tb-fg) 30%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--shade) 27%, transparent), 0 2px 3px color-mix(in srgb, var(--shade) 47%, transparent);
   --tb-focus-ring: var(--tb-fg);
+  --tb-toggle-active-shadow: inset 0 2px 4px color-mix(in srgb, var(--shade) 75%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--tb-fg) 26%, transparent);
   --toast-shadow: 0 -1px 0 color-mix(in srgb, var(--light) 65%, transparent), 0 6px 18px color-mix(in srgb, var(--shade) 28%, transparent);
   --tooltip-shadow: 0 3px 10px color-mix(in srgb, var(--shade) 28%, transparent);
   --win-active-bg: linear-gradient(to bottom, var(--surface), color-mix(in srgb, var(--accent) 12%, var(--surface-alt)));

@@ -1,6 +1,6 @@
 /* ==========================================================================
    PUDL, the Pleasantly Usable Design Language (pronounced "puddle").
-   Version 0.117.2.
+   Version 0.118.0.
 
    PUDL gives every affordance one visual representation, so that somebody
    who has learned it once can use any application built with it on sight.
@@ -511,6 +511,96 @@
   --chrome-band-min-height: max(43px, calc(1.125rem + 25px));
 }
 
+/* === Control relief ======================================================
+   One depth for every control that can be pressed. A raised face has a
+   bright upper bevel, shades towards its foot and casts a shadow. A pushed
+   face is darker, shadowed from above, with a fine reflection along its
+   foot. The paint comes from the palette's light, shade and surfaces, so a
+   theme or palette keeps its own colours. Skins use --relief-raise and
+   --relief-press and keep their own faces. Nothing here changes a size. */
+:root {
+  /* Every strength below follows --lit or --depth. A palette whose dark --lit
+     differs from the stock 7% sets this scale, 7% over its own, so that its
+     own --lit gives the same paint. */
+  --relief-lit-scale: 1;
+  --relief-press-tone: min(100%, calc(var(--depth) * 30 / 18));
+  --relief-face-top: color-mix(in srgb, var(--light) var(--lit), var(--surface-alt));
+  --relief-face-mid: color-mix(in srgb, var(--light) calc(var(--lit) * 45 / 90), var(--surface-alt));
+  --relief-face-foot: color-mix(in srgb, var(--shade) calc(var(--depth) * 5 / 18), var(--surface-alt));
+  --relief-sheen: color-mix(in srgb, var(--light) calc(var(--lit) * 90 / 90), transparent);
+  --relief-edge: color-mix(in srgb, var(--shade) calc(var(--depth) * 16 / 18), transparent);
+  --relief-cast: color-mix(in srgb, var(--shade) min(100%, calc(var(--depth) * 32 / 18)), transparent);
+  --relief-hollow: color-mix(in srgb, var(--shade) min(100%, calc(var(--depth) * 30 / 18)), transparent);
+  --relief-echo: color-mix(in srgb, var(--light) calc(var(--lit) * 85 / 90), transparent);
+  --relief-pushed: color-mix(in srgb, var(--shade) calc(var(--depth) * 8 / 18), var(--surface-alt));
+  /* The flat raised face of the hard-edged skins, and a danger label on it. */
+  --relief-face-hard: color-mix(in srgb, var(--light) calc(var(--lit) * 50 / 90), var(--surface));
+  --relief-danger-fg: color-mix(in srgb, var(--danger) 80%, var(--text));
+  --relief-pushed-hard: var(--relief-pushed);
+  /* Dark material faces need light over them, and their pushed fill drops
+     the accent tint, which would read brighter than the face. */
+  --relief-veil: transparent;
+  --relief-tint: 1;
+  /* How much of the danger colour a latched label keeps, and the light laid
+     over a skin's danger hover fill. */
+  --relief-latch: 60%;
+  --relief-danger-lift: 0%;
+}
+[data-theme="dark"] {
+  --relief-press-tone: calc(var(--depth) * 30 / 48);
+  /* The dark light strength, read as the stock palette's 7%. Below the
+     palette's own --lit it is in proportion to it, and above it rises gently,
+     so a larger --lit brightens a face without bleaching it. */
+  --relief-glow: min(calc(var(--lit) * var(--relief-lit-scale)),
+      calc(7% + (var(--lit) - 7% / var(--relief-lit-scale)) * 0.15));
+  --relief-face-top: color-mix(in srgb, var(--light) calc(var(--relief-glow) * 23 / 7), var(--surface-alt));
+  --relief-face-mid: color-mix(in srgb, var(--light) calc(var(--relief-glow) * 15 / 7), var(--surface-alt));
+  --relief-face-foot: color-mix(in srgb, var(--light) calc(var(--relief-glow) * 6 / 7), var(--surface-alt));
+  --relief-sheen: color-mix(in srgb, var(--light) calc(var(--relief-glow) * 30 / 7), transparent);
+  --relief-edge: color-mix(in srgb, var(--shade) calc(var(--depth) * 27 / 48), transparent);
+  --relief-cast: color-mix(in srgb, var(--shade) calc(var(--depth) * 47 / 48), transparent);
+  --relief-hollow: color-mix(in srgb, var(--shade) min(100%, calc(var(--depth) * 93 / 48)), transparent);
+  --relief-echo: color-mix(in srgb, var(--light) calc(var(--relief-glow) * 26 / 7), transparent);
+  --relief-pushed: color-mix(in srgb, var(--shade) min(100%, calc(var(--depth) * 50 / 48)), var(--surface-alt));
+  --relief-face-hard: color-mix(in srgb, var(--light) calc(var(--relief-glow) * 14 / 7), var(--surface-alt));
+  --relief-danger-fg: color-mix(in srgb, var(--danger) 35%, var(--text));
+  --relief-pushed-hard: color-mix(in srgb, var(--shade) min(100%, calc(var(--depth) * 62 / 48)), var(--surface-alt));
+  --relief-veil: color-mix(in srgb, var(--light) calc(var(--relief-glow) * 9 / 7), transparent);
+  --relief-tint: 0;
+  --relief-latch: 80%;
+  --relief-danger-lift: 8%;
+}
+:root {
+  /* A filled button's label sits on its own colour, so its pushed shadow is
+     light enough to leave the label readable in either mode. */
+  --relief-press-fill: inset 0 2px 3px color-mix(in srgb, var(--shade) var(--relief-press-tone), transparent), inset 0 -1px 0 var(--relief-echo);
+  --raise-top: var(--relief-face-top);
+  --relief-raise: inset 0 1px 0 var(--relief-sheen), inset 0 -1px 0 var(--relief-edge), 0 2px 3px var(--relief-cast);
+  --relief-press: inset 0 2px 4px var(--relief-hollow), inset 0 -1px 0 var(--relief-echo);
+  /* An unchosen tab stands on its strip's line, so it casts no shadow. */
+  --relief-tab: inset 0 1px 0 var(--relief-sheen), inset 0 -3px 3px -2px var(--relief-edge);
+  --raise-grad: linear-gradient(var(--relief-face-top), var(--relief-face-mid) 36%, var(--relief-face-foot));
+  --raise-grad-hover: linear-gradient(
+      color-mix(in srgb, var(--text) 5%, var(--relief-face-top)),
+      color-mix(in srgb, var(--text) 5%, var(--relief-face-foot)));
+  --raise-active-bg: var(--relief-pushed);
+  --raise-shadow: var(--relief-raise);
+  --raise-active-shadow: var(--relief-press);
+  --shadow-btn-primary: var(--relief-raise);
+  --primary-active-shadow: var(--relief-press-fill);
+  --primary-pressed-shadow: var(--relief-press-fill);
+  --snap-current-shadow: var(--relief-press);
+  /* The application bar is dark in both modes, so its relief takes the
+     bar's own colours. */
+  --tb-chip: linear-gradient(
+      color-mix(in srgb, var(--tb-fg) 20%, var(--tb-bg)),
+      color-mix(in srgb, var(--tb-fg) 12%, var(--tb-bg)) 36%,
+      color-mix(in srgb, var(--tb-fg) 5%, var(--tb-bg)));
+  --tb-chip-shadow: inset 0 1px 0 color-mix(in srgb, var(--tb-fg) 30%, transparent), inset 0 -1px 0 rgb(0 0 0 / 0.27), 0 2px 3px rgb(0 0 0 / 0.47);
+  --tb-active-shadow: inset 0 2px 4px rgb(0 0 0 / 0.75), inset 0 -1px 0 color-mix(in srgb, var(--tb-fg) 26%, transparent);
+  --tb-toggle-active-shadow: var(--tb-active-shadow);
+}
+
 /* Annotation content stays flat; only its explicit actions are raised. */
 .selection-actions { position: fixed; z-index: 90; display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .selection-actions[hidden], .note-marker[hidden], .note-back[hidden] { display: none; }
@@ -527,12 +617,12 @@
 }
 
 :root[data-theme="dark"] { color-scheme: dark; }
-/* A destructive button's words at rest, in the dark theme, lean nearly
-   half way to the text colour (0.97.5), so they keep 4.5:1 against the
+/* A destructive button's words at rest, in the dark theme, lean well
+   over half way to the text colour, so they keep 4.5:1 against the
    lightest of every skin's raised fill under them in every palette; the
    lighter red alone falls below it. The rule outranks a skin's own, which
    still sets the light theme's. */
-:root[data-theme="dark"], :root [data-theme="dark"] { --danger-rest-fg: color-mix(in srgb, var(--danger) 55%, var(--text)); }
+:root[data-theme="dark"], :root [data-theme="dark"] { --danger-rest-fg: color-mix(in srgb, var(--danger) 25%, var(--text)); }
 :root[data-theme="light"] { color-scheme: light; }
 
 * { box-sizing: border-box; }
@@ -781,7 +871,7 @@ table, input, select, textarea, time, data, output, code, kbd, samp, .num,
   background: var(--raise-grad);
   border: 1px solid var(--raise-border); border-bottom: 0;
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  box-shadow: var(--surface-edge-shadow, inset 0 1px color-mix(in srgb, var(--light) var(--lit), transparent));
+  box-shadow: var(--relief-tab);
 }
 .menubar-row.menubar-ribbon-on > .menubar-menu:not(.menubar-pins) > .menubar-title:hover { background: var(--raise-grad-hover); border-color: var(--raise-border-hover); }
 .menubar-row.menubar-ribbon-on > .menubar-menu:not(.menubar-pins) > .menubar-title[aria-expanded="true"] { background: var(--raise-active-bg); box-shadow: var(--raise-active-shadow); }
@@ -1132,7 +1222,7 @@ tr[data-menu-for] > :is(td, th) > [data-row-actions] { color: var(--text); backg
   background: var(--raise-grad);
   border: 1px solid var(--raise-border); border-bottom: 0;
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  box-shadow: var(--surface-edge-shadow, inset 0 1px color-mix(in srgb, var(--light) var(--lit), transparent));
+  box-shadow: var(--relief-tab);
   margin-bottom: 1px;
 }
 .section-tab:hover, .tablist > [role="tab"]:hover { background: var(--raise-grad-hover); border-color: var(--raise-border-hover); }
@@ -1333,12 +1423,18 @@ dialog.dialog > .tabs > [role="tabpanel"], dialog.dialog > form > .tabs > [role=
   box-shadow: var(--primary-pressed-shadow, inset 0 2px 4px rgba(0, 0, 0, 0.38)), 0 0 0 var(--focus-ring-width, 3px) var(--focus-ring);
 }
 .btn-danger {
-  color: var(--danger-rest-fg, var(--danger)); border-color: color-mix(in srgb, var(--danger) 35%, var(--raise-border));
+  color: var(--danger-rest-fg, color-mix(in srgb, var(--danger) 92%, var(--text))); border-color: color-mix(in srgb, var(--danger) 35%, var(--raise-border));
 }
 .btn-danger:hover {
   color: var(--on-accent);
   background: var(--danger-hover-fill, linear-gradient(color-mix(in srgb, var(--danger) 78%, #fff), var(--danger)));
   border-color: color-mix(in srgb, var(--danger) 62%, #000);
+}
+.btn-danger:active:not(:disabled, .is-disabled, [aria-disabled="true"]) { box-shadow: var(--primary-active-shadow); }
+/* A latched danger button sits on the pushed fill, which is further from
+   its label than the raised face, so the label moves toward the text. */
+.btn-danger[aria-pressed="true"]:not(:disabled, .is-disabled, [aria-disabled="true"]) {
+  color: color-mix(in srgb, var(--danger-rest-fg, var(--danger)) var(--relief-latch), var(--text));
 }
 
 /* A disabled button of any kind looks like a disabled plain button: the
@@ -3585,7 +3681,7 @@ a.seg-choice { text-decoration: none; }
   padding: var(--space-2) var(--space-3);
   background: var(--raise-grad);
   border: 0; border-inline-end: 1px solid var(--raise-border);
-  box-shadow: var(--surface-edge-shadow, inset 0 1px color-mix(in srgb, var(--light) var(--lit), transparent));
+  box-shadow: var(--relief-tab);
   font: inherit; color: var(--text); text-decoration: none; cursor: pointer;
   --glyph: var(--glyph-sort); --glyph-size: 12px;
 }
@@ -4312,3 +4408,39 @@ del.diff-word { text-decoration-color: var(--diff-del); }
   [data-launcher] [data-launcher-selected] { background: Highlight; color: HighlightText; outline: 1px solid Highlight; }
   [data-launcher] [data-launcher-selected] :is(.md-item, .md-meta) { color: HighlightText; }
 }
+
+/* === Focus keeps the relief ==============================================
+   A focus ring is added to a control's depth and never replaces it, so a
+   focused control still looks raised, and a pushed one stays pushed. */
+.section-tab:focus-visible:not([aria-current]:not([aria-current="false"]), .active),
+.tablist > [role="tab"]:focus-visible:not([aria-selected="true"]),
+.menubar-row.menubar-ribbon-on > .menubar-menu:not(.menubar-pins) > .menubar-title:focus-visible:not([aria-selected="true"]) {
+  box-shadow: var(--relief-tab), 0 0 0 var(--focus-ring-width, 3px) var(--focus-ring);
+}
+.data-table th[aria-sort] > :is(a, button):focus-visible {
+  box-shadow: var(--relief-tab), inset 0 0 0 var(--focus-ring-width, 3px) var(--focus-ring);
+}
+:is(.combo, .number-field, .password-field) > :is(.combo-open, .number-step, .password-toggle, .date-step):focus-visible,
+.md-filter-go:focus-visible {
+  box-shadow: var(--raise-shadow), inset 0 0 0 2px var(--focus-ring);
+}
+.btn:active:focus-visible:not(:disabled, .is-disabled, [aria-disabled="true"]),
+.icon-btn:active:focus-visible:not(:disabled, .is-disabled, [aria-disabled="true"]),
+.seg :is(button, a):active:focus-visible:not(:disabled, .is-disabled, [aria-disabled="true"]),
+.card-toggle:active:focus-visible, .page-link:active:focus-visible, .filter-chip-x:active:focus-visible,
+.notice-close:active:focus-visible, .toast-close:active:focus-visible,
+.section-tab:active:focus-visible:not([aria-current]:not([aria-current="false"]), .active),
+.tablist > [role="tab"]:active:focus-visible:not([aria-selected="true"]),
+.menubar-title[aria-expanded="true"]:focus-visible:not([aria-selected="true"]) {
+  box-shadow: var(--raise-active-shadow), 0 0 0 var(--focus-ring-width, 3px) var(--focus-ring);
+}
+.btn-primary:active:focus-visible:not(:disabled, .is-disabled, [aria-disabled="true"]),
+.btn-danger:active:focus-visible:not(:disabled, .is-disabled, [aria-disabled="true"]) {
+  box-shadow: var(--primary-active-shadow), 0 0 0 var(--focus-ring-width, 3px) var(--focus-ring);
+}
+:is(.combo, .number-field, .password-field) > :is(.combo-open, .number-step, .password-toggle, .date-step):is(:active, [aria-expanded="true"]):focus-visible,
+.md-filter-go:active:focus-visible {
+  box-shadow: var(--raise-active-shadow), inset 0 0 0 2px var(--focus-ring);
+}
+.form-range:active:focus-visible::-webkit-slider-thumb { box-shadow: var(--raise-active-shadow), 0 0 0 var(--focus-ring-width, 3px) var(--focus-ring); }
+.form-range:active:focus-visible::-moz-range-thumb { box-shadow: var(--raise-active-shadow), 0 0 0 var(--focus-ring-width, 3px) var(--focus-ring); }

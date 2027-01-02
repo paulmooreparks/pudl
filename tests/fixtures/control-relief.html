@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Control Relief Verification Fixture</title>
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.search);
+      var root = document.documentElement;
+      root.dataset.theme = q.get('theme') === 'light' ? 'light' : 'dark';
+      var pal = q.get('palette');
+      if (pal && pal !== 'standard') root.dataset.palette = pal;
+      var sk = q.get('skin');
+      if (sk && sk !== 'standard') root.dataset.skin = sk;
+    })();
+  </script>
+  <link rel="stylesheet" href="../../dist/pudl.css">
+  <link rel="stylesheet" href="../../dist/pudl-windows.css">
+  <link rel="stylesheet" href="../../dist/pudl-skin-alloy.css" data-skin-sheet="alloy">
+  <link rel="stylesheet" href="../../dist/pudl-skin-alloy-bold.css" data-skin-sheet="alloy-bold">
+  <link rel="stylesheet" href="../../dist/pudl-skin-bevel.css" data-skin-sheet="bevel">
+  <link rel="stylesheet" href="../../dist/pudl-skin-gel.css" data-skin-sheet="gel">
+  <link rel="stylesheet" href="../../dist/pudl-skin-glass.css" data-skin-sheet="glass">
+  <link rel="stylesheet" href="../../dist/pudl-skin-glaze.css" data-skin-sheet="glaze">
+  <link rel="stylesheet" href="../../dist/pudl-skin-ink.css" data-skin-sheet="ink">
+  <link rel="stylesheet" href="../../dist/pudl-skin-matte.css" data-skin-sheet="matte">
+  <link rel="stylesheet" href="../../dist/pudl-theme-bevel.css" data-palette-sheet="bevel">
+  <link rel="stylesheet" href="../../dist/pudl-theme-gel.css" data-palette-sheet="gel">
+  <link rel="stylesheet" href="../../dist/pudl-theme-glaze.css" data-palette-sheet="glaze">
+  <script src="../../dist/pudl-menu.js" defer></script>
+  <script src="../../dist/pudl-tabs.js" defer></script>
+  <script src="../../dist/pudl-toolbar.js" defer></script>
+  <script src="../../dist/pudl-windows.js" defer></script>
+  <style>
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); }
+    .stage { padding: 14px; display: flex; flex-direction: column; gap: 12px; max-width: 1120px; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+    .sq-key { width: 34px; height: 34px; min-height: 34px; padding: 0; justify-content: center; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; align-items: start; }
+    .flat-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; font-size: var(--text-sm); }
+    .split-bottom { display: flex; flex-direction: column; gap: 12px; }
+    .win-host { position: relative; height: 250px; border: 1px solid var(--border); overflow: hidden; display: flex; flex-direction: column; }
+    .win-host > .win-layer { position: relative; flex: 1; min-height: 0; }
+    .win-body { padding: 10px 12px; }
+    .win-body p { margin: 0; font-size: var(--text-sm); }
+    /* Disable transitions during programmatic state probes for deterministic pixel capture. */
+    .no-anim *, .no-anim *::before, .no-anim *::after { transition: none !important; animation: none !important; }
+  </style>
+</head>
+<body class="no-anim">
+  <main class="stage">
+    <!-- 1. Core raised vs pressed showcase: wide buttons, square keys (Gel circle case), segments -->
+    <section class="panel" id="core-panel" aria-label="Core controls">
+      <div class="row" id="row-buttons">
+        <button id="btn-wide" class="btn" type="button">Open</button>
+        <button id="btn-wide-pressed" class="btn" type="button" aria-pressed="true">Pinned</button>
+        <button id="btn-wide-disabled" class="btn" type="button" disabled>Unavailable</button>
+        <button id="btn-sq" class="btn sq-key" type="button" aria-label="Key 7">7</button>
+        <button id="btn-sq-pressed" class="btn sq-key" type="button" aria-pressed="true" aria-label="Key 8">8</button>
+        <button id="btn-primary" class="btn btn-primary" type="button">Save</button>
+        <button id="btn-primary-pressed" class="btn btn-primary" type="button" aria-pressed="true">Saved</button>
+        <button id="btn-danger" class="btn btn-danger" type="button">Delete</button>
+        <button id="btn-danger-pressed" class="btn btn-danger" type="button" aria-pressed="true">Armed</button>
+      </div>
+      <div class="row" id="row-segments">
+        <div class="seg sm" id="seg-view" role="group" aria-label="Article view">
+          <button id="seg-feed" type="button" aria-pressed="false">Feed text</button>
+          <button id="seg-full" type="button" aria-pressed="true">Full article</button>
+        </div>
+        <div class="seg sm" id="seg-filter" role="group" aria-label="Story filter">
+          <button id="seg-unread" type="button" aria-pressed="true">Unread</button>
+          <button id="seg-all" type="button" aria-pressed="false">All</button>
+        </div>
+        <div class="seg" id="seg-radio" role="radiogroup" aria-label="Layout mode">
+          <button id="seg-r0" type="button" role="radio" aria-checked="true">List</button>
+          <button id="seg-r1" type="button" role="radio" aria-checked="false">Cards</button>
+        </div>
+        <div class="seg" id="seg-links" role="group" aria-label="Document view">
+          <a id="seg-l0" href="#preview">Preview</a>
+          <a id="seg-l1" href="#source" aria-current="page">Source</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Toolbar, icon, disclosure, menu, split, switch -->
+    <section class="panel" id="toolbar-panel" aria-label="Toolbar and action controls">
+      <div class="toolbar" id="cr-toolbar" role="toolbar" aria-label="Actions">
+        <div class="toolbar-group">
+          <button id="icon-rest" class="icon-btn" type="button" aria-label="Filter"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h12L9.5 8.5V13l-3-1.5V8.5z"/></svg></button>
+          <button id="icon-pressed" class="icon-btn" type="button" aria-pressed="true" aria-label="Bookmark"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 2.5h8v11L8 10.5 4 13.5z"/></svg></button>
+          <button id="icon-disabled" class="icon-btn" type="button" disabled aria-label="Locked"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg></button>
+        </div>
+        <div class="toolbar-group">
+          <button id="btn-disclosure" class="btn btn-sm disclosure" type="button" aria-expanded="false">Details</button>
+          <button id="btn-disclosure-open" class="btn btn-sm disclosure" type="button" aria-expanded="true">Options</button>
+        </div>
+        <div class="toolbar-group">
+          <div class="menu">
+            <button id="btn-menu" class="btn btn-sm menu-btn" type="button" popovertarget="cr-menu">Export</button>
+            <div class="menu-panel" id="cr-menu" popover><button class="menu-action" type="button">Copy link</button></div>
+          </div>
+        </div>
+        <div class="toolbar-group">
+          <div class="seg sm" id="split-btn" role="group" aria-label="Run action">
+            <button id="split-primary" type="button">Run</button>
+            <button id="split-caret" class="menu-btn" type="button" aria-label="More run options"></button>
+          </div>
+        </div>
+        <div class="toolbar-group">
+          <button id="sw-off" class="switch" type="button" role="switch" aria-checked="false" aria-label="Compact"><span class="switch-track"><span class="switch-thumb"></span></span></button>
+          <button id="sw-on" class="switch" type="button" role="switch" aria-checked="true" aria-label="Live sync"><span class="switch-track"><span class="switch-thumb"></span></span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Sunken inputs, checks/radios, and flat display -->
+    <section class="panel" id="forms-panel" aria-label="Inputs and surfaces">
+      <div class="form-grid">
+        <div>
+          <label for="inp-text">Title</label>
+          <input id="inp-text" class="form-input" type="text" value="Quarterly summary">
+        </div>
+        <div>
+          <label for="inp-select">Folder</label>
+          <span class="form-select-wrap"><select id="inp-select" class="form-select"><option>Documents</option><option>Archive</option></select></span>
+        </div>
+        <div>
+          <label for="inp-readonly">Reference (flat)</label>
+          <input id="inp-readonly" class="form-input" type="text" value="REF-042" readonly>
+        </div>
+      </div>
+      <div class="row">
+        <label class="check"><input id="chk-on" type="checkbox" checked> Include notes</label>
+        <label class="check"><input id="rad-on" type="radio" name="scope" checked> Current view</label>
+        <div class="flat-box" id="flat-surface">Flat display content surface</div>
+      </div>
+    </section>
+
+    <!-- 4. Connected tabs and windowed shared dock chrome -->
+    <div class="split-bottom">
+      <section class="panel" id="tabs-panel" aria-label="Connected tabs">
+        <div class="tabs" id="cr-tabs">
+          <div class="tablist" role="tablist" aria-label="Document sections">
+            <button role="tab" id="cr-t0" aria-controls="cr-p0" aria-selected="false">Overview</button>
+            <button role="tab" id="cr-t1" aria-controls="cr-p1" aria-selected="true">Details</button>
+            <button role="tab" id="cr-t2" aria-controls="cr-p2" aria-selected="false">History</button>
+          </div>
+          <section role="tabpanel" id="cr-p0" aria-labelledby="cr-t0"><p>Overview section content.</p></section>
+          <section role="tabpanel" id="cr-p1" aria-labelledby="cr-t1"><p>Connected selected tab remains flat and open into its pane.</p></section>
+          <section role="tabpanel" id="cr-p2" aria-labelledby="cr-t2"><p>History section content.</p></section>
+        </div>
+      </section>
+
+      <div class="win-host" id="win-host">
+        <div class="win-layer" data-win-layer data-win-default="doc,bgwin,minwin,feeds,stories" data-win-menu data-win-dock-tabs="all" data-win-dock-rail-width="1">
+          <section class="win" data-win="bgwin" data-win-mode="floating" data-win-glyph="document" data-win-detail="Paused" style="--win-x:.01;--win-y:.04;--win-w:.37;--win-h:.88">
+            <header class="win-head">
+              <h2 class="win-title">Notes</h2>
+              <span class="win-title-detail">Paused</span>
+              <nav class="win-chrome" aria-label="Window">
+                <button class="win-btn" data-win-action="minimize" aria-label="Minimize"></button>
+                <button class="win-btn" data-win-action="close" aria-label="Close"></button>
+              </nav>
+            </header>
+            <div class="win-body"><p>Inactive window head and buttons for contrast checks.</p></div>
+          </section>
+          <section class="win" data-win="minwin" data-win-mode="floating" data-win-glyph="document" data-win-detail="Saved" style="--win-x:.06;--win-y:.10;--win-w:.40;--win-h:.50">
+            <header class="win-head">
+              <h2 class="win-title">Archive</h2>
+              <span class="win-title-detail">Saved</span>
+              <nav class="win-chrome" aria-label="Window"><button class="win-btn" data-win-action="close" aria-label="Close"></button></nav>
+            </header>
+            <div class="win-body"><p>Minimized to taskbar.</p></div>
+          </section>
+          <section class="win" data-win="doc" data-win-mode="floating" data-win-glyph="document" data-win-detail="Editing" style="--win-x:.40;--win-y:.04;--win-w:.34;--win-h:.88">
+            <header class="win-head">
+              <h2 class="win-title">Draft</h2>
+              <span class="win-title-detail">Editing</span>
+              <nav class="win-chrome" aria-label="Window">
+                <button class="win-btn" data-win-action="minimize" aria-label="Minimize"></button>
+                <button class="win-btn" data-win-action="close" aria-label="Close"></button>
+              </nav>
+            </header>
+            <div class="win-body"><p>Active window chrome and shared dock tabs.</p></div>
+          </section>
+          <section class="win" data-win="feeds" data-win-mode="dock-right" data-win-glyph="folder" style="--win-dock-size: .22">
+            <header class="win-head"><h2 class="win-title">Feeds</h2></header>
+            <div class="win-body"><p>Feed list.</p></div>
+          </section>
+          <section class="win" data-win="stories" data-win-mode="dock-right" data-win-glyph="document" style="--win-dock-size: .22">
+            <header class="win-head"><h2 class="win-title">Stories</h2></header>
+            <div class="win-body"><p>Story list.</p></div>
+          </section>
+        </div>
+        <footer class="win-bar"><nav class="win-dock" data-win-dock aria-label="Open windows"></nav></footer>
+      </div>
+    </div>
+  </main>
+  <script>
+    window.__setMode = function (theme, palette, skin) {
+      var root = document.documentElement;
+      root.dataset.theme = theme === 'light' ? 'light' : 'dark';
+      if (palette && palette !== 'standard') root.dataset.palette = palette;
+      else delete root.dataset.palette;
+      if (skin && skin !== 'standard') root.dataset.skin = skin;
+      else delete root.dataset.skin;
+    };
+    window.addEventListener('load', function () {
+      if (window.pudlWindows) {
+        pudlWindows.minimize('minwin');
+        pudlWindows.raise('stories');
+        pudlWindows.raise('doc');
+      }
+      document.querySelectorAll('#seg-links a').forEach(function (a) {
+        a.addEventListener('click', function (e) { e.preventDefault(); });
+      });
+      window.__fixtureReady = true;
+    });
+  </script>
+</body>
+</html>

@@ -37,7 +37,12 @@ function compile(id) {
   for (const form of ['light', 'dark']) {
     const condition = form === 'dark' ? '[data-theme="dark"]' : ':not([data-theme="dark"])';
     css += ':root:where([data-palette="' + id + '"]' + condition + ') {\n';
-    for (const [key, value] of Object.entries(palette(id, form))) css += '  --' + (key === 'positive' ? 'pr' : key) + ': ' + (typeof value === 'number' ? value * 100 + '%' : value) + ';\n';
+    const values = palette(id, form), stock = base(form).lit;
+    for (const [key, value] of Object.entries(values)) css += '  --' + (key === 'positive' ? 'pr' : key) + ': ' + (typeof value === 'number' ? value * 100 + '%' : value) + ';\n';
+    /* The relief's dark strengths are scaled from the stock --lit, so a palette
+       with another one says by how much. */
+    /* A zero --lit needs no scale: every weight it drives is then zero. */
+    if (form === 'dark' && values.lit > 0 && values.lit !== stock) css += '  --relief-lit-scale: ' + Number((stock / values.lit).toFixed(4)) + ';\n';
     css += '}\n';
   }
   return css + '}\n';

@@ -75,10 +75,28 @@ for (const engine of (process.env.PUDL_BROWSER ? [process.env.PUDL_BROWSER] : ['
           finally { if (state === 'pressed') await page.mouse.up(); }
         }
         await page.mouse.move(799, 599);
-        const host = await page.addStyleTag({ content: '[data-theme="' + theme + '"] { --accent: #765432; --surface-alt: #dedede; }' });
+        const readFillRgb = () => page.locator('#control').evaluate(el => {
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 1;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          ctx.fillStyle = getComputedStyle(el).backgroundColor;
+          ctx.fillRect(0, 0, 1, 1);
+          return Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3);
+        });
+        const fillBefore = await readFillRgb();
+        const hostCss = theme === 'light'
+          ? '[data-theme="light"] { --accent: #765432; --surface: #c0d0e0; --light: #f0f4f8; }'
+          : '[data-theme="dark"] { --accent: #765432; --surface-alt: #32465a; --light: #d2e2f2; }';
+        const expectedRgb = theme === 'light' ? [216, 226, 236] : [72, 92, 111];
+        const host = await page.addStyleTag({ content: hostCss });
         assert.equal((await sample()).accent, '#765432', 'ordinary later host override wins');
-        const fill = await page.locator('#control').evaluate(el => getComputedStyle(el).backgroundColor);
-        assert.equal(fill, 'rgb(222, 222, 222)', 'bevel paint consumes the host palette');
+        const fillAfter = await readFillRgb();
+        const changed = Math.max(...fillAfter.map((c, i) => Math.abs(c - fillBefore[i])));
+        assert.ok(changed >= 15, theme + ' bevel paint changes when host palette inputs change (' + fillBefore + ' -> ' + fillAfter + ')');
+        for (let i = 0; i < 3; i++) {
+          assert.ok(Math.abs(fillAfter[i] - expectedRgb[i]) <= 1,
+            theme + ' bevel paint matches expected mixed host colour (got ' + fillAfter + ', expected ' + expectedRgb + ')');
+        }
         await host.evaluate(el => el.remove());
         await sheet.evaluate(el => el.remove());
       }

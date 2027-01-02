@@ -10,7 +10,9 @@ This repository is PUDL's web implementation. The language itself, its rules, to
 
 The web implementation is a stylesheet, a small theme script and a font, with optional scripts for menus, floating windows, applets and regions. It needs no framework, and a project has nothing to build: it copies `dist/` or loads it from a CDN, and carries its own copy.
 
-## Release 0.117.2
+## Release 0.118.0
+
+[PUDL 0.118.0](https://github.com/paulmooreparks/pudl/releases/tag/v0.118.0) changes how controls look. Every control that can be pressed has deeper relief, in light and dark, in every skin and palette, and warning labels are easier to read. A minimized window's taskbar entry shows its hollow ring even beside a glyph or picture. No markup or script change is needed. Replace the complete matching distribution.
 
 [PUDL 0.117.2](https://github.com/paulmooreparks/pudl/releases/tag/v0.117.2) restores two outlines. A pressed or selected segment keeps its outline. The selected tab’s border continues along the edge of the pane, leaving the join open. No markup changes are needed. Replace the complete matching distribution.
 
@@ -107,29 +109,29 @@ Text is set in Inter, and a page downloads a font only for the characters it sho
 For a prototype, a demo or a documentation page, you can load a release from jsDelivr instead of copying it. jsDelivr serves each file straight from this repository's release tags, and the fonts come along because `pudl.css` finds them relative to its own address.
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-theme.js"
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-theme.js"
         integrity="sha384-H2i43pyNAD4YdBpGuJ2JvyIL1BBucyyyCLq0xZKYfgMYElFWlsOwgb64xtWPbiOT"
         crossorigin="anonymous"></script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl.css"
-      integrity="sha384-p6hcvlXaPLp/FJ7wboSzz+4+h8f1qXNjXgoi5eU8lNrGGQgpH3qDd2ZlNzUWiHUS"
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl.css"
+      integrity="sha384-u4WT+LF5O0KHtwENICJtgJU2Z1b5zstY4cQtheKJxY7UYZprp62p/Ig4F1zbsWSU"
       crossorigin="anonymous">
 ```
 
 The same two files minified, which every file below has too, with its own hash:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/min/pudl-theme.js"
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/min/pudl-theme.js"
         integrity="sha384-VM8Pjx2IaTjtGr0HKMI4HO4Y/A79OzXD6nMsjPpSHGW+wzsV6g9pXvuA81gTeJvg"
         crossorigin="anonymous"></script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/min/pudl.css"
-      integrity="sha384-r9KHeChGzyVOSq2Tp5YpJ1h5LcCaTVYJ0g+STb5mSV04vGDvxT+R48QJMfoBNF1e"
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/min/pudl.css"
+      integrity="sha384-uFLU6MrKzTnqr1aZWJCaOFR8krSop0g44n6EnQg1fMwXjuoiKXu3MF6WrDpWgXma"
       crossorigin="anonymous">
 ```
 
 With the menu script as well:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-menu.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-menu.js" defer
         integrity="sha384-1hNkK6YFVxN8p6T68z1RiSZq1KfQD8KAvo+pMiVYDwa5bx084+Fe+xLnz/KtVwcW"
         crossorigin="anonymous"></script>
 ```
@@ -137,10 +139,10 @@ With the menu script as well:
 With floating windows as well:
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-windows.css"
-      integrity="sha384-zxAbOj0Yn2bG6LeKAgl1HktF+9TeVbXZLp93jrcmeHQeaYuo6jTe+VHWKjBlEqOZ"
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-windows.css"
+      integrity="sha384-voh/TFyD7C0h/gdz8y5v0+riWQVJfDnPjOUfM61RJO1FjBDk5CgKR/0elO+jHh6R"
       crossorigin="anonymous">
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-windows.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-windows.js" defer
         integrity="sha384-rQQaWXiILvBIOGM+5/8mbXAm9pGLYllYSQTk//lHAkUvI25DWIa1VOE7RGWfQA56"
         crossorigin="anonymous"></script>
 ```
@@ -148,7 +150,7 @@ With floating windows as well:
 With applets as well, loaded after the windows script:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-applets.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-applets.js" defer
         integrity="sha384-aIpRwQPw/jR74VvRJ3nDOQA9ANcZl/6WrlxBZnA4QWm5+3jgIC3KmZd+LeQL7n6/"
         crossorigin="anonymous"></script>
 ```
@@ -156,7 +158,7 @@ With applets as well, loaded after the windows script:
 With regions as well:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-regions.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-regions.js" defer
         integrity="sha384-OBqdkqqcapmWS+mFhJtK+HAWCKN2Kew8ECh7SgQvCNzDtRVuU+n9S7bwUaN6hhRx"
         crossorigin="anonymous"></script>
 ```
@@ -164,7 +166,7 @@ With regions as well:
 With the sidebar divider as well:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-md.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-md.js" defer
         integrity="sha384-pFsYKDF/Q/e0UeeLf4Y7Cb0fmJPhleu9apBiIA12JYT+l2gXIs0XaQigwf4uQWtB"
         crossorigin="anonymous"></script>
 ```
@@ -172,7 +174,7 @@ With the sidebar divider as well:
 With the dialog command buttons for older browsers as well:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-dialog.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-dialog.js" defer
         integrity="sha384-y6OVEqloeiuoq/CJI9zVt9Ett5PcmJ99I6r0HOapFySWJF6MQy2KvaRVKhmqKkbX"
         crossorigin="anonymous"></script>
 ```
@@ -180,7 +182,7 @@ With the dialog command buttons for older browsers as well:
 With toasts as well:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-toast.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-toast.js" defer
         integrity="sha384-rSWXeio/An+0beT4qtzSch29+jk3+SfqwjeeEdKJiFMLzSHwu88F0k5XpRdz6YbM"
         crossorigin="anonymous"></script>
 ```
@@ -188,10 +190,10 @@ With toasts as well:
 With tabs within a page and tooltips as well:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-tabs.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-tabs.js" defer
         integrity="sha384-lpU1GEZwaB/Cn15ifE7UQKboo/KI/uZxaTYAiGZJm5C6BzeSiAVZ9zEc63gTcLX4"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-tooltip.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-tooltip.js" defer
         integrity="sha384-QtixcYJZEsylPIgZUPLc4mLMsQigDcDaCspst5dldB347BxzUFuAw2r+XMMOx7GK"
         crossorigin="anonymous"></script>
 ```
@@ -199,37 +201,37 @@ With tabs within a page and tooltips as well:
 With trees and grids as well, highlight.js coloured by PUDL's syntax tokens, and code blocks that copy and download:
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-hljs.css"
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-hljs.css"
       integrity="sha384-fo4XfkospG0ZjwQuB+cvRKuwdy3TtGciaUXVrI2ESl7MsuuiU41IDoTNtr3i/Cyj"
       crossorigin="anonymous">
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-code.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-code.js" defer
         integrity="sha384-Bejlu9ifCyFu1Fn79nTY434qFu8u3hGoSjnI0d9KsQvtWW9a4edvsg0pOxgWz6G7"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-toolbar.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-toolbar.js" defer
         integrity="sha384-rBjH842bq6b1hDmw1ViTP8LuZaJCxJSBPoEi4Fznh5538YwvWY6x2/4yKs2D8kLH"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-split.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-split.js" defer
         integrity="sha384-2U/6Iv8hpbpbjtQgRDrt+R+xXowNM/EYOMKPr0AY8u5BpmNu45QgzzmYqXk1i9Ob"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-menubar.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-menubar.js" defer
         integrity="sha384-anrbX5Ey0UQ3kaxulXVYJDWPAPrDxnug1QV+leHSYDCYI7K8bu3HOGE7K8TaHun0"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-disclose.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-disclose.js" defer
         integrity="sha384-DcuzeBBcA6OXHwa9frM4JcMAMdSnx93wnJvYxQG7obBLhTnJp2JggyPAojTQDcA5"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-zoom.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-zoom.js" defer
         integrity="sha384-EK4o0qUtpcc/QVLUXl5Vzu1ejhaax+H9CMs66UexasF7MqteFG5fSVek6jdV88YT"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-rows.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-rows.js" defer
         integrity="sha384-st3TkNtIIRXU2hzNWDhfXEuB5M1L6afgZF7W9eDr4FJD2Qal7itGSv5EioRa9KU+"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-tree.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-tree.js" defer
         integrity="sha384-yVQl5V4nuAG6FModViNoNlO9euSJkXDgcFKinQNySMrirShHWRyLuWgwq1ZpEhTw"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-reorder.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-reorder.js" defer
         integrity="sha384-Sgv5n6R/gG0nZZluH6Dnb8YDUE4shlzl+ELz7UgmddpGYmDMqlXfsjbi4uCISPMW"
         crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.117.2/dist/pudl-grid.js" defer
+<script src="https://cdn.jsdelivr.net/gh/paulmooreparks/pudl@v0.118.0/dist/pudl-grid.js" defer
         integrity="sha384-vrZRtYlMiXz5ku8IWZAQoUD9njds6obk8PTszhPGqQobfCbdY6oBTx8Da/AEcmoK"
         crossorigin="anonymous"></script>
 ```
